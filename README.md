@@ -1,0 +1,155 @@
+# ServerHost v0.0.6
+
+Windows server-hosting foundation built with C#, WPF, .NET 10, the .NET Generic Host, and an asynchronous TCP listener.
+
+## Current features
+
+- Start/stop TCP listener
+- Configurable TCP port
+- Configurable IPv4 binding (default all local interfaces)
+- Displays a local IPv4 address
+- Live connected-client count
+- Connected-client list
+- Per-client received/sent byte counters
+- Disconnect selected client
+- Server uptime
+- Live UI log
+- Graceful listener/client shutdown
+- Generic Host dependency injection/lifetime integration
+
+## Requirements
+
+- Windows 10/11
+- .NET 10 SDK
+- Visual Studio with **.NET desktop development**, or the `dotnet` CLI
+
+Verify:
+
+```powershell
+dotnet --version
+```
+
+## First setup
+
+Open PowerShell in the `ServerHost` folder and run:
+
+```powershell
+./setup.ps1
+```
+
+Then start the app:
+
+```powershell
+dotnet run --project .\ServerHost.App\ServerHost.App.csproj
+```
+
+## Dashboard
+
+Overview shows one minute of ServerHost process CPU, working-set RAM and TCP
+payload transfer rates. Performance expands the same history to 1, 5 or 10
+minutes. Hover over a graph to inspect a sample. The graphs sample about once
+a second while the app is open and history stays in memory across listener
+restarts. Received and sent totals belong to the current server run.
+Clients lists active sessions. Logs includes search, filtering and export.
+The sidebar Settings button opens the saved profile.
+
+## Settings
+
+Open Settings in the main window. Save writes the profile to
+%LOCALAPPDATA%\ServerHost\settings.json. Changes to the main window's port,
+limit, idle timeout and Debug checkbox are temporary. Saving the settings
+window reapplies the saved defaults. While the server is running, network
+changes take effect on the next stop/start. Import and Defaults update the
+draft only. Export copies the current draft to a JSON file.
+
+- General sets the display name, description and optional listener startup
+  when the app opens. It does not register ServerHost to run at Windows login.
+- Network selects all IPv4 interfaces, this PC only (127.0.0.1), or an exact
+  local adapter address. If that address changes, select its new IP before
+  starting. The server stays offline when a requested IP is unavailable.
+- Logging controls the minimum severity, Debug override, log folder and
+  retention. Review these before saving imported settings. Older dated
+  ServerHost logs in that folder are eligible for cleanup on the next write.
+- Application controls starting minimized, minimizing to the notification area
+  and confirmation when closing a running server. Double-click the tray icon
+  to restore. Closing the window exits the app.
+
+The app keeps invalid JSON beside the settings file with an .invalid- suffix
+and starts offline with defaults. If a file cannot be read, a warning appears.
+Keep exports private if they include machine paths or network addresses.
+
+## Limits and statistics
+
+Before starting, choose Max clients (1 to 10,000, default 100) and Idle timeout
+(0 to 86,400 seconds, default 0 disables it). Each read restarts the idle timer.
+Connections over the limit are closed before the greeting. A TCP connect can
+therefore succeed briefly even when the application rejects the client.
+The grid and logs show the first eight hexadecimal digits of the internal GUID.
+
+Accepted, peak, rejected, and transferred bytes cover the current run, including
+disconnected clients. They remain visible after Stop until the next successful
+start. Rates measure application bytes over the latest sampling interval.
+CPU is the app's share of all logical processors and memory is its working set.
+The local address display prefers routed Ethernet or Wi-Fi. In all-interface mode it is a best guess
+on PCs with multiple adapters and does not change the listener binding.
+
+## Automated checks
+
+After setup, double-click Run-ServerHost-Tests.cmd in the
+solution folder or run `dotnet run --project ServerHost.Tests` from the solution folder.
+The executable test suite requires no additional test packages. It uses an
+ephemeral loopback port, independent of the desktop app. It tests validation,
+port reuse, handler shutdown, rejection, timeout, counters, and live TCP
+connections. A SKIP means the live test could not run. Failures exit nonzero.
+
+## Test client
+
+Launch ServerHost.App and click Start Server. In a separate terminal run
+`dotnet run --project ServerHost.TestClient`. Connect to 127.0.0.1 on port 42000.
+Choose 1 to 10 clients on loopback, or one client for another IP. The client
+shows combined session totals and individual connection events. Each connection
+receives SERVERHOST/0.0.6 plus LF (17 bytes). Send to all writes UTF-8 plus LF
+to every active connection. Check Received on the server after a second.
+The server counts incoming data without echoing or saving it. Disconnect Selected
+on the server closes one client. Disconnect on the test client closes all.
+Client event history is in memory only (500 entries).
+
+## Server diagnostics
+
+By default daily files are in Logs beside ServerHost.App.exe. Use Folder to open them.
+By default files dated more than 14 days ago are removed on the first write of the day.
+Move logs you want to keep before cleaning build output. If file logging fails,
+look for a warning in the log panel. Debug adds Debug and Trace for this run.
+Select an exact level or search by text or short client ID. Copy uses selected
+rows or all matching rows. Clear removes in-memory history only. Export writes
+a text report of the last 1,000 events since launch or Clear regardless of filters.
+Review IP addresses, paths and exceptions before sharing a report.
+
+## Basic network test
+
+1. Start ServerHost on port `42000`.
+2. From another PowerShell window on the same PC:
+
+```powershell
+$client = [System.Net.Sockets.TcpClient]::new("127.0.0.1", 42000)
+$stream = $client.GetStream()
+$reader = [System.IO.StreamReader]::new($stream)
+$reader.ReadLine()
+```
+
+Expected response:
+
+```text
+SERVERHOST/0.0.6
+```
+
+Keep `$client` open and the UI should show one active connection. Close it with:
+
+```powershell
+$client.Close()
+```
+
+## Important
+
+This first build is a local TCP host foundation. It does **not** yet configure Windows Firewall, router port mappings, authentication, TLS, or internet-facing access. Those will be added deliberately after the local host is stable.
+

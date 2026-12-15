@@ -1,0 +1,109 @@
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using ServerHost.Networking.Tcp;
+using ServerHost.Shared.Models;
+
+namespace ServerHost.Core.Hosting;
+
+public sealed record BindingChoice(string Address, string Label);
+
+public sealed class ServerManager
+{
+    private readonly TcpServer _tcpServer;
+
+    public ServerManager(TcpServer tcpServer)
+    {
+        _tcpServer = tcpServer;
+        _tcpServer.ClientConnected += (_, client) => ClientConnected?.Invoke(this, client);
+        _tcpServer.ClientDisconnected += (_, client) => ClientDisconnected?.Invoke(this, client);
+    }
+
+    public bool IsRunning => _tcpServer.IsRunning;
+    public int Port => _tcpServer.Port;
+    public int ConnectionCount => _tcpServer.ConnectionCount;
+    public DateTimeOffset? StartedAt => _tcpServer.StartedAt;
+    public IReadOnlyCollection<ClientConnectionInfo> Connections => _tcpServer.Connections;
+
+    public event EventHandler<ClientConnectionInfo>? ClientConnected;
+    public event EventHandler<ClientConnectionInfo>? ClientDisconnected;
+
+    public Task StartAsync(int port, CancellationToken cancellationToken = default) =>
+        _tcpServer.StartAsync(port, cancellationToken);
+
+    public ServerStats Statistics => _tcpServer.Statistics;
+
+    public Task StartAsync(int port, int limit, int idleSeconds) =>
+        _tcpServer.StartAsync(port, limit, idleSeconds);
+
+    public Task StopAsync() => _tcpServer.StopAsync();
+
+    public bool DisconnectClient(Guid clientId) => _tcpServer.DisconnectClient(clientId);
+
+    public static List<BindingChoice> GetBindings()
+    {
+        var choices = new List<BindingChoice>
+        {
+            new("0.0.0.0", "All IPv4 interfaces (0.0.0.0)"),
+            new("127.0.0.1", "This PC only (127.0.0.1)")
+        };
+        try
+        {
+            foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (adapter.OperationalStatus != OperationalStatus.Up) continue;
+                foreach (var entry in adapter.GetIPProperties().UnicastAddresses)
+                {
+                    var ip = entry.Address;
+                    if (ip.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(ip)) continue;
+                    choices.Add(new(ip.ToString(), $"{adapter.Name} ({ip})"));
+                }
+            }
+        }
+        catch (NetworkInformationException) { }
+        return choices;
+    }
+
+    public Task StartAsync(ServerSettings settings)
+    {
+        settings.Validate();
+        if (!GetBindings().Any(x => x.Address == settings.Address))
+            throw new InvalidOperationException($"Saved IP {settings.Address} is unavailable. Select another address in Settings > Network.");
+        return _tcpServer.StartAsync(IPAddress.Parse(settings.Address), settings.Port, settings.MaxClients, settings.IdleSeconds);
+    }
+
+    public static string GetPrimaryLocalIpv4Address()
+    {
+        try
+        {
+            var candidates = new List<(int Score, string Address)>();
+            foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (adapter.OperationalStatus != OperationalStatus.Up ||
+                    adapter.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+
+                try
+                {
+                    var properties = adapter.GetIPProperties();
+                    bool routed = properties.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork
+                        && !g.Address.Equals(IPAddress.Any));
+                    bool physical = adapter.NetworkInterfaceType is NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211
+                        && !new[] { "virtual", "vmware", "hyper-v", "vpn", "tap-", "vEthernet" }
+                            .Any(x => (adapter.Name + adapter.Description).Contains(x, StringComparison.OrdinalIgnoreCase));
+                    foreach (var entry in properties.UnicastAddresses)
+                    {
+                        var ip = entry.Address;
+                        if (ip.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(ip)) continue;
+                        var bytes = ip.GetAddressBytes();
+                        int score = (routed ? 4 : 0) + (physical ? 2 : 0)
+                            - (bytes[0] == 169 && bytes[1] == 254 ? 8 : 0);
+                        candidates.Add((score, ip.ToString()));
+                    }
+                }
+                catch (NetworkInformationException) { continue; }
+            }
+            return candidates.OrderByDescending(c => c.Score).FirstOrDefault().Address ?? "Unavailable";
+        }
+        catch (NetworkInformationException) { return "Unavailable"; }
+    }
+}
