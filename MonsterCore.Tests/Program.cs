@@ -6,6 +6,14 @@ using System.Text;
 using Microsoft.Extensions.Logging;
 using MonsterCore.Networking.Tcp;
 
+if (args.Length > 0)
+{
+    if (args.Length != 2 || args[0] != "--soak" || !int.TryParse(args[1], out var minutes))
+        throw new ArgumentException("Usage: --soak <minutes>");
+    await StabilityRun.RunAsync(minutes);
+    return;
+}
+
 var log = new TestLog();
 var welcome = $"MONSTERCORE/{typeof(TcpServer).Assembly.GetName().Version!.ToString(3)}\n";
 int welcomeBytes = Encoding.UTF8.GetByteCount(welcome);
