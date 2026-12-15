@@ -1,6 +1,8 @@
 <Project>
   <PropertyGroup>
-    <Version>0.0.2</Version>
+    <Version>0.0.7</Version>
+    <Product>MonsterCore</Product>
+    <ApplicationIcon Condition="'$(MSBuildProjectName)' == 'MonsterCore.App' or '$(MSBuildProjectName)' == 'MonsterCore.TestClient'">$(MSBuildThisFileDirectory)Assets\MonsterCore.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>

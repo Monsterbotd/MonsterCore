@@ -1,6 +1,11 @@
-# ServerHost v0.0.6
+# MonsterCore v0.0.7
 
 Windows server-hosting foundation built with C#, WPF, .NET 10, the .NET Generic Host, and an asynchronous TCP listener.
+
+Formerly ServerHost. Open MonsterCore.sln or run setup.ps1 from the repository root.
+The first launch imports existing ServerHost preferences, including automatic
+startup. The original profile remains untouched. The TCP greeting now begins
+with MONSTERCORE. Clients that validate the previous greeting need updating.
 
 ## Current features
 
@@ -31,7 +36,7 @@ dotnet --version
 
 ## First setup
 
-Open PowerShell in the `ServerHost` folder and run:
+Open PowerShell in the `MonsterCore` folder and run:
 
 ```powershell
 ./setup.ps1
@@ -40,12 +45,12 @@ Open PowerShell in the `ServerHost` folder and run:
 Then start the app:
 
 ```powershell
-dotnet run --project .\ServerHost.App\ServerHost.App.csproj
+dotnet run --project .\MonsterCore.App\MonsterCore.App.csproj
 ```
 
 ## Dashboard
 
-Overview shows one minute of ServerHost process CPU, working-set RAM and TCP
+Overview shows one minute of MonsterCore process CPU, working-set RAM and TCP
 payload transfer rates. Performance expands the same history to 1, 5 or 10
 minutes. Hover over a graph to inspect a sample. The graphs sample about once
 a second while the app is open and history stays in memory across listener
@@ -56,20 +61,20 @@ The sidebar Settings button opens the saved profile.
 ## Settings
 
 Open Settings in the main window. Save writes the profile to
-%LOCALAPPDATA%\ServerHost\settings.json. Changes to the main window's port,
+%LOCALAPPDATA%\MonsterCore\settings.json. Changes to the main window's port,
 limit, idle timeout and Debug checkbox are temporary. Saving the settings
 window reapplies the saved defaults. While the server is running, network
 changes take effect on the next stop/start. Import and Defaults update the
 draft only. Export copies the current draft to a JSON file.
 
 - General sets the display name, description and optional listener startup
-  when the app opens. It does not register ServerHost to run at Windows login.
+  when the app opens. It does not register MonsterCore to run at Windows login.
 - Network selects all IPv4 interfaces, this PC only (127.0.0.1), or an exact
   local adapter address. If that address changes, select its new IP before
   starting. The server stays offline when a requested IP is unavailable.
 - Logging controls the minimum severity, Debug override, log folder and
   retention. Review these before saving imported settings. Older dated
-  ServerHost logs in that folder are eligible for cleanup on the next write.
+  MonsterCore logs in that folder are eligible for cleanup on the next write.
 - Application controls starting minimized, minimizing to the notification area
   and confirmation when closing a running server. Double-click the tray icon
   to restore. Closing the window exits the app.
@@ -95,8 +100,8 @@ on PCs with multiple adapters and does not change the listener binding.
 
 ## Automated checks
 
-After setup, double-click Run-ServerHost-Tests.cmd in the
-solution folder or run `dotnet run --project ServerHost.Tests` from the solution folder.
+After setup, double-click Run-MonsterCore-Tests.cmd in the
+solution folder or run `dotnet run --project MonsterCore.Tests` from the solution folder.
 The executable test suite requires no additional test packages. It uses an
 ephemeral loopback port, independent of the desktop app. It tests validation,
 port reuse, handler shutdown, rejection, timeout, counters, and live TCP
@@ -104,11 +109,11 @@ connections. A SKIP means the live test could not run. Failures exit nonzero.
 
 ## Test client
 
-Launch ServerHost.App and click Start Server. In a separate terminal run
-`dotnet run --project ServerHost.TestClient`. Connect to 127.0.0.1 on port 42000.
+Launch MonsterCore.App and click Start Server. In a separate terminal run
+`dotnet run --project MonsterCore.TestClient`. Connect to 127.0.0.1 on port 42000.
 Choose 1 to 10 clients on loopback, or one client for another IP. The client
 shows combined session totals and individual connection events. Each connection
-receives SERVERHOST/0.0.6 plus LF (17 bytes). Send to all writes UTF-8 plus LF
+receives MONSTERCORE/0.0.7 plus LF (18 bytes). Send to all writes UTF-8 plus LF
 to every active connection. Check Received on the server after a second.
 The server counts incoming data without echoing or saving it. Disconnect Selected
 on the server closes one client. Disconnect on the test client closes all.
@@ -116,7 +121,7 @@ Client event history is in memory only (500 entries).
 
 ## Server diagnostics
 
-By default daily files are in Logs beside ServerHost.App.exe. Use Folder to open them.
+By default daily files are in Logs beside MonsterCore.App.exe. Use Folder to open them.
 By default files dated more than 14 days ago are removed on the first write of the day.
 Move logs you want to keep before cleaning build output. If file logging fails,
 look for a warning in the log panel. Debug adds Debug and Trace for this run.
@@ -127,7 +132,7 @@ Review IP addresses, paths and exceptions before sharing a report.
 
 ## Basic network test
 
-1. Start ServerHost on port `42000`.
+1. Start MonsterCore on port `42000`.
 2. From another PowerShell window on the same PC:
 
 ```powershell
@@ -140,7 +145,7 @@ $reader.ReadLine()
 Expected response:
 
 ```text
-SERVERHOST/0.0.6
+MONSTERCORE/0.0.7
 ```
 
 Keep `$client` open and the UI should show one active connection. Close it with:

@@ -1,0 +1,198 @@
+using MonsterCore.Core.Hosting;
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using Microsoft.Extensions.Logging;
+using MonsterCore.Networking.Tcp;
+
+var log = new TestLog();
+var welcome = $"MONSTERCORE/{typeof(TcpServer).Assembly.GetName().Version!.ToString(3)}\n";
+int welcomeBytes = Encoding.UTF8.GetByteCount(welcome);
+await using var server = new TcpServer(log) { BindAddress = IPAddress.Loopback };
+static void Check(bool ok, string name)
+{
+    if (!ok) throw new Exception($"FAILED: {name}");
+    Console.WriteLine($"PASS  {name}");
+}
+
+static async Task WaitUntil(Func<bool> predicate)
+{
+    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+    while (!predicate()) await Task.Delay(10, deadline.Token);
+}
+
+var temp = Directory.CreateTempSubdirectory("MonsterCoreTests-");
+try
+{
+    var path = Path.Combine(temp.FullName, "settings.json");
+    var store = new SettingsStore(path);
+    store.Load();
+    Check(store.Current == new ServerSettings() && !store.Current.AutoStart, "First run defaults to offline");
+    var profile = new ServerSettings
+    {
+        Name = "Local test", Description = "Integration tests", Address = "127.0.0.1",
+        Port = 12345, MaxClients = 8, IdleSeconds = 44, AutoStart = true,
+        DebugMode = true, MinimumLevel = LogLevel.Warning, RetentionDays = 8,
+        LogFolder = temp.FullName, MinimizeToTray = true, StartMinimized = true, ConfirmExit = true
+    };
+    store.Save(profile);
+    var loaded = new SettingsStore(path);
+    loaded.Load();
+    Check(loaded.Current == profile && loaded.Warning == null, "All settings persist across launches");
+    var migrated = new SettingsStore(Path.Combine(temp.FullName, "new.json"));
+    migrated.LoadWithMigration(path);
+    Check(migrated.Current == profile && SettingsStore.Read(path) == profile, "Migration preserves custom profile and original file");
+    migrated.Save(profile with { AutoStart = false });
+    migrated.LoadWithMigration(path);
+    Check(!migrated.Current.AutoStart, "Existing MonsterCore settings take priority");
+    var export = Path.Combine(temp.FullName, "export.json");
+    SettingsStore.Write(export, profile with { Name = "Exported" });
+    Check(SettingsStore.Read(export).Name == "Exported" && SettingsStore.Read(path) == profile,
+        "Export and import leave active settings unchanged");
+    foreach (var invalid in new[] { profile with { Port = 0 }, profile with { Name = " " },
+        profile with { MaxClients = 0 }, profile with { IdleSeconds = -1 }, profile with { Address = "localhost" },
+        profile with { MinimumLevel = LogLevel.None }, profile with { LogFolder = "relative" },
+        profile with { RetentionDays = 0 } })
+    {
+        try { loaded.Save(invalid); throw new Exception("Invalid setting accepted"); }
+        catch (InvalidDataException) { }
+    }
+    Check(loaded.Current == profile && SettingsStore.Read(path) == profile, "Invalid changes preserve saved settings");
+    File.WriteAllText(path, "{broken");
+    loaded.Load();
+    Check(loaded.Warning != null && loaded.Current == new ServerSettings() &&
+        File.ReadAllText(Directory.GetFiles(temp.FullName, "*.invalid-*").Single()) == "{broken" &&
+        SettingsStore.Read(path) == loaded.Current, "Corrupt file backed up and replaced with offline defaults");
+    try
+    {
+        await new ServerManager(server).StartAsync(profile with { Address = "192.0.2.199" });
+        throw new Exception("Unavailable binding was accepted");
+    }
+    catch (InvalidOperationException) { Check(!server.IsRunning, "Missing binding keeps listener offline"); }
+}
+finally { temp.Delete(recursive: true); }
+
+foreach (var (port, limit, idle) in new[] { (0, 1, 0), (65536, 1, 0), (1, 0, 0), (1, 10001, 0), (1, 1, -1), (1, 1, 86401) })
+{
+    try { await server.StartAsync(port, limit, idle); throw new Exception("Accepted invalid settings"); }
+    catch (ArgumentOutOfRangeException) { }
+}
+Check(!server.IsRunning, "Invalid settings leave listener offline");
+
+using var reservation = new TcpListener(IPAddress.Loopback, 0);
+reservation.Start();
+int testPort = ((IPEndPoint)reservation.LocalEndpoint).Port;
+try { await server.StartAsync(testPort); throw new Exception("Duplicate listener"); }
+catch (InvalidOperationException ex)
+{
+    Check(!server.IsRunning && ex.Message.Contains(testPort.ToString()), "Port conflict identifies port");
+}
+reservation.Stop();
+
+for (int i = 0; i < 5; i++)
+{
+    await server.StartAsync(testPort);
+    await Task.WhenAll(server.StopAsync(), server.StopAsync()).WaitAsync(TimeSpan.FromSeconds(5));
+}
+Check(!server.IsRunning, "Repeated stop and same-port restart");
+
+var pool = new ClientPool(log, 10, TimeSpan.Zero);
+var clients = Enumerable.Range(0, 10).Select(_ => new TestStream()).ToArray();
+foreach (var stream in clients) pool.Admit(stream, "local");
+var rejected = new TestStream();
+pool.Admit(rejected, "overflow");
+await WaitUntil(() => pool.Statistics.Received == 570);
+Check(pool.Statistics == new ServerStats(10, 10, 1, 570, 10 * welcomeBytes) && !rejected.CanWrite, "Limit, peak, rejection and byte totals");
+Check(clients.All(c => Encoding.UTF8.GetString(c.ToArray()) == welcome), "Ten greetings");
+var id = pool.Connections.First().Id;
+Check(pool.Disconnect(id), "Administrator disconnect accepted");
+await WaitUntil(() => log.Contains("(administrator)"));
+Check(pool.Count == 9 && !pool.Disconnect(id), "Only selected client removed");
+
+var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+using var release = new ManualResetEventSlim();
+pool.Disconnected += _ =>
+{
+    if (entered.TrySetResult()) release.Wait(TimeSpan.FromSeconds(5));
+};
+var drain = Task.Run(pool.DrainAsync);
+await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+Check(!drain.IsCompleted, "Shutdown waits for delayed disconnect callback");
+release.Set();
+await drain.WaitAsync(TimeSpan.FromSeconds(5));
+Check(pool.Count == 0 && log.Count("(server shutdown)") == 9 && clients.All(c => !c.CanWrite),
+    "Drain closes all remaining streams and records reasons");
+
+var timed = new ClientPool(log, 1, TimeSpan.FromMilliseconds(120));
+timed.Admit(new TestStream(), "idle");
+await WaitUntil(() => log.Contains("(idle timeout)"));
+Check(timed.Count == 0, "Idle timeout frees slot");
+timed.Admit(new TestStream(true), "peer");
+await WaitUntil(() => log.Contains("(peer closed)"));
+await timed.DrainAsync();
+Check(timed.Statistics.Total == 2, "Peer close and slot reuse");
+
+await server.StartAsync(testPort, 10, 0);
+using var client = new TcpClient();
+try
+{
+    await client.ConnectAsync(IPAddress.Loopback, testPort).WaitAsync(TimeSpan.FromSeconds(3));
+}
+catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AccessDenied)
+{
+    Console.WriteLine("SKIP  Windows denied the loopback connection. Rerun outside the restricted environment.");
+    await server.StopAsync();
+    return;
+}
+var socket = client.GetStream();
+var greeting = new byte[welcomeBytes];
+await socket.ReadExactlyAsync(greeting).AsTask().WaitAsync(TimeSpan.FromSeconds(3));
+Check(Encoding.UTF8.GetString(greeting) == welcome, "TCP greeting");
+await socket.WriteAsync(new byte[57]);
+await WaitUntil(() => server.Statistics.Received == 57);
+int priorStops = log.Count("(server shutdown)");
+var peers = Enumerable.Range(0, 9).Select(_ => new TcpClient()).ToArray();
+try
+{
+    await Task.WhenAll(peers.Select(async peer =>
+    {
+        await peer.ConnectAsync(IPAddress.Loopback, testPort);
+        await peer.GetStream().ReadExactlyAsync(new byte[welcomeBytes]);
+    })).WaitAsync(TimeSpan.FromSeconds(5));
+    await WaitUntil(() => server.Statistics.Sent == 10 * welcomeBytes);
+    Check(server.ConnectionCount == 10, "Ten simultaneous TCP clients");
+    await server.StopAsync().WaitAsync(TimeSpan.FromSeconds(5));
+}
+finally
+{
+    foreach (var peer in peers) peer.Dispose();
+}
+Check(server.ConnectionCount == 0 && log.LastIsStop && server.Statistics.Sent == 10 * welcomeBytes && log.Count("(server shutdown)") == priorStops + 10, "TCP traffic and final shutdown order");
+await server.StartAsync(testPort);
+Check(server.Statistics == default, "Restart resets counters");
+await server.StopAsync();
+
+sealed class TestStream(bool close = false) : MemoryStream
+{
+    private int _remaining = 3;
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        if (_remaining-- > 0) return 19;
+        if (close) return 0;
+        await Task.Delay(Timeout.Infinite, cancellationToken);
+        return 0;
+    }
+}
+
+sealed class TestLog : ILogger<TcpServer>
+{
+    private readonly ConcurrentQueue<string> _lines = new();
+    public bool LastIsStop => _lines.Last() == "TCP server stopped.";
+    public bool Contains(string value) => _lines.Any(line => line.Contains(value));
+    public int Count(string value) => _lines.Count(line => line.Contains(value));
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+    public bool IsEnabled(LogLevel level) => true;
+    public void Log<TState>(LogLevel level, EventId id, TState state, Exception? ex, Func<TState, Exception?, string> formatter)
+        => _lines.Enqueue(formatter(state, ex));
+}
