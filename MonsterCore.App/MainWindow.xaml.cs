@@ -54,6 +54,7 @@ public partial class MainWindow : Window
         ConnectionsGrid.ItemsSource = _connections;
         ApplyAppSettings();
         ApplySettings();
+        UpdateDashboardLayout();
         Loaded += OnFirstLoad;
 
 
@@ -78,7 +79,7 @@ public partial class MainWindow : Window
     {
         var s = _store.Current;
         NameText.Text = s.Name;
-        Title = s.Name == "MonsterCore" ? s.Name : $"{s.Name} | MonsterCore";
+        UpdateTitle();
         Subtitle.Text = $"{(s.Description.Length == 0 ? "Local server management" : s.Description)}";
         Subtitle.ToolTip = Subtitle.Text;
         SyncNetworkFields(_serverManager.ActiveSettings ?? s);
@@ -414,23 +415,44 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool Aggregate => DashboardNav.IsChecked == true;
+    private void UpdateTitle() => Title = Aggregate || _store.Current.Name == "MonsterCore"
+        ? "MonsterCore" : $"{_store.Current.Name} | MonsterCore";
+
+    private void ManageServersClick(object sender, RoutedEventArgs e) => ServicesNav.IsChecked = true;
+
+    private void UpdateDashboardLayout()
+    {
+        bool all = Aggregate;
+        bool overview = OverviewNav.IsChecked == true;
+        bool performance = PerformanceNav.IsChecked == true;
+        var shared = all ? Visibility.Visible : Visibility.Collapsed;
+        var single = all ? Visibility.Collapsed : Visibility.Visible;
+        Dashboard.Visibility = all || overview || performance ? Visibility.Visible : Visibility.Collapsed;
+        Totals.Visibility = all || overview ? Visibility.Visible : Visibility.Collapsed;
+        ControlsPanel.Visibility = overview ? Visibility.Visible : Visibility.Collapsed;
+        Range.Visibility = all || performance ? Visibility.Visible : Visibility.Collapsed;
+        ManageServers.Visibility = DashboardSubtitle.Visibility = RunningCard.Visibility =
+            HealthPanel.Visibility = CombinedChart.Visibility = shared;
+        SelectedHeading.Visibility = SelectedAddress.Visibility = StartStopButton.Visibility =
+            UptimeCard.Visibility = NetworkChart.Visibility = single;
+        ClientsCard.Margin = new Thickness(all ? 6 : 0, 0, 6, 0);
+        TrafficHeading.Text = all ? "Combined network traffic" : "Network traffic";
+        UpdateTitle();
+    }
+
     private void PageChanged(object sender, RoutedEventArgs e)
     {
         if (Dashboard == null) return;
         var selected = (RadioButton)sender;
         PageTitle.Text = selected.Content.ToString();
-        bool overview = selected == OverviewNav;
-        bool performance = selected == PerformanceNav;
+        UpdateDashboardLayout();
         ServicesPage.Visibility = selected == ServicesNav ? Visibility.Visible : Visibility.Collapsed;
-        if (selected == ServicesNav) RefreshService();
-        Dashboard.Visibility = overview || performance ? Visibility.Visible : Visibility.Collapsed;
-        Totals.Visibility = ControlsPanel.Visibility = overview ? Visibility.Visible : Visibility.Collapsed;
-        Range.Visibility = performance ? Visibility.Visible : Visibility.Collapsed;
         ClientsPage.Visibility = selected == ClientsNav ? Visibility.Visible : Visibility.Collapsed;
         LogsPage.Visibility = selected == LogsNav ? Visibility.Visible : Visibility.Collapsed;
         UpdateRange();
+        RefreshStatus();
         if (selected == LogsNav) RefreshLog();
-        if (selected == ClientsNav) RefreshConnections();
     }
 
     private void RangeChanged(object sender, SelectionChangedEventArgs e)
@@ -440,16 +462,16 @@ public partial class MainWindow : Window
 
     private void UpdateRange()
     {
-        int seconds = PerformanceNav.IsChecked == true ? Range.SelectedIndex switch
+        int seconds = Aggregate || PerformanceNav.IsChecked == true ? Range.SelectedIndex switch
         {
             1 => 300, 2 => 600, _ => 60
         } : 60;
-        foreach (var chart in new[] { CPUChart, RAMChart, NetworkChart })
+        foreach (var chart in new[] { CPUChart, RAMChart, NetworkChart, CombinedChart })
         {
             chart.Seconds = seconds;
             chart.InvalidateVisual();
         }
-        ShowStatistics();
+        if (!Aggregate) ShowStatistics();
     }
 
     private void ShowStatistics()
@@ -466,8 +488,10 @@ public partial class MainWindow : Window
     private long _lastSample = Stopwatch.GetTimestamp();
     private TimeSpan? _lastCpu;
     private long _rxRate, _txRate;
+    private readonly TrafficMeter _combinedMeter = new();
+    private (double Received, double Sent) _combinedRate;
 
-    private void RefreshMetrics(bool running)
+    private void RefreshMetrics(bool running, DashboardSnapshot snapshot)
     {
         using var process = Process.GetCurrentProcess();
         var cpu = process.TotalProcessorTime;
@@ -483,6 +507,8 @@ public partial class MainWindow : Window
             RAMValue.Text = $"{ram:F1} MiB";
             CPUChart.Add(time, percent);
             RAMChart.Add(time, ram);
+            _combinedRate = _combinedMeter.Sample(snapshot.Totals, time);
+            CombinedChart.Add(time, _combinedRate.Received, _combinedRate.Sent);
             _lastSample = Stopwatch.GetTimestamp();
             _lastCpu = cpu;
         }
@@ -498,18 +524,48 @@ public partial class MainWindow : Window
             _lastTx = stats.Sent;
             _lastNetwork = Stopwatch.GetTimestamp();
         }
-        ReceivedTotal.Text = ClientRow.FormatBytes(stats.Received);
-        SentTotal.Text = ClientRow.FormatBytes(stats.Sent);
-        InValue.Text = $"Received  {HistoryChart.Rate(_rxRate)}";
-        OutValue.Text = $"Sent  {HistoryChart.Rate(_txRate)}";
+        ReceivedTotal.Text = ClientRow.FormatBytes(Aggregate ? snapshot.Totals.Received : stats.Received);
+        SentTotal.Text = ClientRow.FormatBytes(Aggregate ? snapshot.Totals.Sent : stats.Sent);
+        InValue.Text = $"Received  {HistoryChart.Rate(Aggregate ? _combinedRate.Received : _rxRate)}";
+        OutValue.Text = $"Sent  {HistoryChart.Rate(Aggregate ? _combinedRate.Sent : _txRate)}";
         if (sample) NetworkChart.Add(time, _rxRate, _txRate);
-        ShowStatistics();
+        if (Aggregate) ShowDashboard(snapshot);
+        else ShowStatistics();
     }
 
-    private void RefreshService()
+    private void ShowDashboard(DashboardSnapshot snapshot)
+    {
+        RunningTotal.Text = $"{snapshot.Running} / {snapshot.Servers}";
+        StatusText.Text = snapshot.Running == 0 ? "All stopped"
+            : snapshot.Running == snapshot.Servers ? "All running" : "Partially running";
+        StatusDot.Fill = snapshot.Running == 0 ? Brushes.LightSlateGray
+            : snapshot.Running == snapshot.Servers ? Brushes.MediumAquamarine : Brushes.LightSkyBlue;
+        var uptime = _historyTime.Elapsed;
+        AppUptime.Text = $"{(int)uptime.TotalHours:00}:{uptime.Minutes:00}:{uptime.Seconds:00}";
+        CapacityBar.Value = snapshot.Capacity == 0 ? 0 : 100d * snapshot.Clients / snapshot.Capacity;
+        CapacityText.Text = snapshot.Capacity == 0 ? "Idle" : $"{snapshot.Clients} / {snapshot.Capacity}";
+        StatsText.Text = $"Session totals     /     Accepted {snapshot.Totals.Accepted}      Rejected {snapshot.Totals.Rejected}";
+
+        var issues = new List<string>();
+        if (snapshot.FailedStarts > 0) issues.Add($"{snapshot.FailedStarts} failed to start or restart");
+        if (_profiles.Warnings.Count > 0 || _profiles.Primary.Store.Warning != null) issues.Add("Profile warning");
+        if (_log.Status.Length > 0) issues.Add("Logging warning");
+        if (snapshot.AtCapacity > 0) issues.Add($"{snapshot.AtCapacity} at client limit");
+        if (snapshot.PendingRestarts > 0) issues.Add($"{snapshot.PendingRestarts} pending restart");
+        HealthText.Text = issues.Count > 0 ? string.Join("  ·  ", issues)
+            : snapshot.Running == 0 ? "Idle" : "No issues detected";
+        HealthText.Foreground = issues.Count > 0 ? Brushes.LightSalmon
+            : snapshot.Running == 0 ? Brushes.LightSlateGray : Brushes.MediumAquamarine;
+        HealthText.ToolTip = issues.Count == 0 ? "Checks startup, profile loading, client limits, pending changes and logging."
+            : string.Join(Environment.NewLine, issues
+                .Concat(_profiles.All.Where(p => p.StartError != null).Select(p => $"{p.Store.Current.Name}: {p.StartError}"))
+                .Concat(_profiles.Warnings).Append(_profiles.Primary.Store.Warning).Append(_log.Status)
+                .Where(s => !string.IsNullOrEmpty(s)));
+    }
+
+    private void RefreshService(int online)
     {
         foreach (var row in _rows) row.Refresh();
-        int online = _profiles.All.Count(p => p.Server.IsRunning);
         ServiceSummary.Text = $"TCP servers    ·    {online} of {_profiles.All.Count} running";
         StartAllButton.IsEnabled = online < _profiles.All.Count;
         StopAllButton.IsEnabled = RestartAllButton.IsEnabled = online > 0;
@@ -542,9 +598,10 @@ public partial class MainWindow : Window
         StartStopButton.Background = running ? Brushes.LightSalmon : Brushes.YellowGreen;
         StartStopButton.Content = running ? "Stop Server" : "Start Server";
         PortTextBox.IsEnabled = LimitBox.IsEnabled = IdleBox.IsEnabled = !running && StartStopButton.IsEnabled;
-        RefreshService();
-        RefreshMetrics(running);
-        ConnectionCountText.Text = _serverManager.ConnectionCount.ToString(CultureInfo.InvariantCulture);
+        var snapshot = _profiles.Dashboard();
+        RefreshService(snapshot.Running);
+        RefreshMetrics(running, snapshot);
+        ConnectionCountText.Text = (Aggregate ? snapshot.Clients : _serverManager.ConnectionCount).ToString(CultureInfo.InvariantCulture);
 
         if (running && _serverManager.StartedAt is DateTimeOffset started)
         {

@@ -5,6 +5,16 @@ using MonsterCore.Shared.Models;
 
 namespace MonsterCore.Networking.Tcp;
 
+// Peaks from separate listeners cannot be added because they need not coincide.
+public readonly record struct TrafficTotals(long Accepted, long Rejected, long Received, long Sent)
+{
+    public static TrafficTotals operator +(TrafficTotals a, TrafficTotals b) =>
+        new(a.Accepted + b.Accepted, a.Rejected + b.Rejected, a.Received + b.Received, a.Sent + b.Sent);
+
+    internal static TrafficTotals From(ServerStats stats) =>
+        new(stats.Total, stats.Rejected, stats.Received, stats.Sent);
+}
+
 public sealed class TcpServer(ILogger logger) : IAsyncDisposable
 {
     public IPAddress BindAddress { get; internal init; } = IPAddress.Any;
@@ -13,6 +23,13 @@ public sealed class TcpServer(ILogger logger) : IAsyncDisposable
     private CancellationTokenSource? _stop;
     private Task? _acceptLoop;
     private ClientPool? _pool;
+    private readonly object _totalsLock = new();
+    private TrafficTotals _previousRuns;
+
+    public TrafficTotals LifetimeTotals
+    {
+        get { lock (_totalsLock) return _previousRuns + TrafficTotals.From(Statistics); }
+    }
 
     public bool IsRunning => _listener != null;
     public int Port { get; private set; }
@@ -55,7 +72,12 @@ public sealed class TcpServer(ILogger logger) : IAsyncDisposable
                 throw new InvalidOperationException(message, ex);
             }
 
-            _pool = new ClientPool(logger, limit, TimeSpan.FromSeconds(idleSeconds));
+            // The previous pool is fully drained. Roll it forward only on successful bind.
+            lock (_totalsLock)
+            {
+                _previousRuns += TrafficTotals.From(Statistics);
+                _pool = new ClientPool(logger, limit, TimeSpan.FromSeconds(idleSeconds));
+            }
             _pool.Connected += info => ClientConnected?.Invoke(this, info);
             _pool.Disconnected += info => ClientDisconnected?.Invoke(this, info);
             _listener = listener;

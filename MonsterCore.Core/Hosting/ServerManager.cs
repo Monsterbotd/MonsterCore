@@ -33,6 +33,7 @@ public sealed class ServerManager : IManagedService
     public event EventHandler<ClientConnectionInfo>? ClientDisconnected;
 
     public ServerStats Statistics => _tcpServer.Statistics;
+    public TrafficTotals LifetimeTotals => _tcpServer.LifetimeTotals;
 
     public Task StartAsync(int port, CancellationToken cancellationToken = default) =>
         StartCoreAsync(new ServerSettings { Address = _tcpServer.BindAddress.ToString(), Port = port }, cancellationToken);

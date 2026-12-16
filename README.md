@@ -11,6 +11,18 @@ with MONSTERCORE. Clients that validate the previous greeting need updating.
 
 <img width="1196" height="809" alt="Screenshot 2026-12-15 193318" src="https://github.com/user-attachments/assets/ac57691b-2eaf-4fa9-8b3e-a6ca4f8c2f61" />
 
+## Dashboard
+
+MonsterCore opens on **Dashboard**. Active clients and capacity reflect running
+servers only. Accepted connections, rejections and bytes transferred accumulate
+until the app closes, even if a server restarts or a profile is removed.
+The time selector changes the chart window. CPU and memory cover the MonsterCore
+process, and network traffic combines all managed TCP listeners.
+
+Hover over **Health** for details about failed starts, pending restarts, full
+listeners, settings and file logging. Choose **Manage servers** to select a
+server, then **Overview** to see its own counters and session controls.
+
 ## Running multiple TCP servers
 
 Open **Services → Add TCP server**. Give the server a unique name, check the

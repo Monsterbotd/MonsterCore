@@ -46,27 +46,32 @@
       <Image Source="MonsterCore.ico" Width="50" Height="50" RenderOptions.BitmapScalingMode="HighQuality"/>
       <TextBlock Text="MonsterCore" FontWeight="Bold" FontSize="18" Margin="10,0,0,0" VerticalAlignment="Center"/>
      </StackPanel>
-     <RadioButton x:Name="OverviewNav" Style="{StaticResource Nav}" Content="Overview" Tag="&#xE80F;" IsChecked="True" Checked="PageChanged"/>
+     <RadioButton x:Name="DashboardNav" Style="{StaticResource Nav}" Content="Dashboard" Tag="&#xE80F;" IsChecked="True" Checked="PageChanged"/>
+     <RadioButton x:Name="OverviewNav" Style="{StaticResource Nav}" Content="Overview" Tag="&#xE9D5;" Checked="PageChanged" ToolTip="Selected server and session controls"/>
      <RadioButton x:Name="ServicesNav" Style="{StaticResource Nav}" Content="Services" Tag="&#xE8F1;" Checked="PageChanged"/>
      <RadioButton x:Name="PerformanceNav" Style="{StaticResource Nav}" Content="Performance" Tag="&#xE9D9;"  Checked="PageChanged"/>
      <RadioButton x:Name="ClientsNav" Style="{StaticResource Nav}" Content="Clients" Tag="&#xE716;"  Checked="PageChanged"/>
      <RadioButton x:Name="LogsNav" Style="{StaticResource Nav}" Content="Logs" Tag="&#xE9F9;"  Checked="PageChanged"/>
      <Border Height="1" Background="#29364B" Margin="8,24"/>
-     <TextBlock Text="Local IPv4" Style="{StaticResource Caption}" Margin="12,0"/>
-     <TextBlock x:Name="LocalIpText" Margin="12,5,0,0" FontFamily="Consolas" FontSize="15"/>
+     <StackPanel x:Name="SelectedAddress">
+      <TextBlock Text="Local IPv4" Style="{StaticResource Caption}" Margin="12,0"/>
+      <TextBlock x:Name="LocalIpText" Margin="12,5,0,0" FontFamily="Consolas" FontSize="15"/>
+     </StackPanel>
     </StackPanel>
    </DockPanel>
   </Border>
   <DockPanel Margin="24,18,24,20">
    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
+    <Button x:Name="ManageServers" DockPanel.Dock="Right" Click="ManageServersClick" Content="Manage servers" Background="#53E4C2" Foreground="#0D1922" FontWeight="SemiBold" Height="40" Margin="16,0,0,0" VerticalAlignment="Center"/>
     <Button x:Name="StartStopButton" DockPanel.Dock="Right" Click="StartStopButton_Click" Foreground="#0D1922" Background="#53E4C2" FontWeight="SemiBold" Width="132" Height="40" Margin="16,0,0,0" VerticalAlignment="Center"/>
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
      <Ellipse x:Name="StatusDot" Width="9" Height="9" Margin="0,0,8,0"/>
      <TextBlock x:Name="StatusText" FontWeight="SemiBold"/>
     </StackPanel>
     <StackPanel>
-     <TextBlock x:Name="PageTitle" Text="Overview" FontSize="26" FontWeight="SemiBold"/>
-     <DockPanel><TextBlock x:Name="NameText" MaxWidth="205" TextTrimming="CharacterEllipsis" Foreground="#D6E3F6"/>
+     <TextBlock x:Name="PageTitle" Text="Dashboard" FontSize="26" FontWeight="SemiBold"/>
+     <TextBlock x:Name="DashboardSubtitle" Text="All TCP servers   /   Totals since MonsterCore opened" Style="{StaticResource Caption}"/>
+     <DockPanel x:Name="SelectedHeading"><TextBlock x:Name="NameText" MaxWidth="205" TextTrimming="CharacterEllipsis" Foreground="#D6E3F6"/>
       <TextBlock Text="  /  " Foreground="#6B819E"/><TextBlock x:Name="Subtitle" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/>
      </DockPanel>
     </StackPanel>
@@ -141,11 +146,15 @@
     <Grid x:Name="Dashboard">
      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="*"/></Grid.RowDefinitions>
      <UniformGrid x:Name="Totals" Columns="4" Margin="0,0,0,12">
-     <Border Style="{StaticResource Panel}" Margin="0,0,6,0"><StackPanel>
+     <Border x:Name="RunningCard" Style="{StaticResource Panel}" Margin="0,0,6,0"><StackPanel>
+      <DockPanel><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE8F1;" Foreground="#8AB8FF" Margin="0,2,9,0"/><TextBlock Text="Servers running" Style="{StaticResource Caption}"/></DockPanel>
+      <TextBlock x:Name="RunningTotal" FontSize="23" FontWeight="SemiBold" Margin="0,3,0,0"/>
+     </StackPanel></Border>
+     <Border x:Name="ClientsCard" Style="{StaticResource Panel}" Margin="0,0,6,0"><StackPanel>
       <DockPanel><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE716;" Foreground="#58ECD0" Margin="0,2,9,0"/><TextBlock Text="Active clients" Style="{StaticResource Caption}"/></DockPanel>
       <TextBlock x:Name="ConnectionCountText" FontSize="23" FontWeight="SemiBold" Margin="0,3,0,0"/>
      </StackPanel></Border>
-     <Border Style="{StaticResource Panel}" Margin="6,0,6,0"><StackPanel>
+     <Border x:Name="UptimeCard" Style="{StaticResource Panel}" Margin="6,0,6,0"><StackPanel>
       <DockPanel><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE916;" Foreground="#8AB8FF" Margin="0,2,9,0"/><TextBlock Text="Uptime" Style="{StaticResource Caption}"/></DockPanel>
       <TextBlock x:Name="UptimeText" FontSize="23" FontWeight="SemiBold" Margin="0,3,0,0"/>
      </StackPanel></Border>
@@ -158,6 +167,26 @@
       <TextBlock x:Name="SentTotal" FontSize="23" FontWeight="SemiBold" Margin="0,3,0,0"/>
      </StackPanel></Border>
      </UniformGrid>
+     <Border x:Name="HealthPanel" Grid.Row="1" Style="{StaticResource Panel}" Margin="0,0,0,12">
+      <Grid>
+       <Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition/><ColumnDefinition Width="1.7*"/></Grid.ColumnDefinitions>
+       <StackPanel>
+        <TextBlock Text="Client capacity" Style="{StaticResource Caption}"/>
+        <DockPanel Margin="0,4,20,0">
+         <TextBlock x:Name="CapacityText" DockPanel.Dock="Right" Margin="10,0,0,0" FontWeight="SemiBold"/>
+         <ProgressBar x:Name="CapacityBar" Height="6" Background="#29364B" Foreground="#58ECD0" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="Combined client capacity used"/>
+        </DockPanel>
+       </StackPanel>
+       <StackPanel Grid.Column="1">
+        <TextBlock Text="App uptime" Style="{StaticResource Caption}"/>
+        <TextBlock x:Name="AppUptime" Margin="0,4,0,0" FontWeight="SemiBold"/>
+       </StackPanel>
+       <StackPanel Grid.Column="2">
+        <TextBlock Text="Health" Style="{StaticResource Caption}"/>
+        <TextBlock x:Name="HealthText" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+       </StackPanel>
+      </Grid>
+     </Border>
      <Border x:Name="ControlsPanel" Grid.Row="1" Style="{StaticResource Panel}" Margin="0,0,0,12">
       <DockPanel>
        <TextBlock DockPanel.Dock="Right" Text="Session controls" Style="{StaticResource Caption}"/>
@@ -203,9 +232,12 @@
        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
         <TextBlock x:Name="OutValue" DockPanel.Dock="Right" Foreground="#FFB177" FontWeight="SemiBold" Margin="20,0,0,0"/>
         <TextBlock x:Name="InValue" DockPanel.Dock="Right" Foreground="#58ECD0" FontWeight="SemiBold"/>
-        <TextBlock Text="Network traffic" Style="{StaticResource Heading}"/>
+        <TextBlock x:Name="TrafficHeading" Text="Network traffic" Style="{StaticResource Heading}"/>
        </DockPanel>
-       <local:HistoryChart x:Name="NetworkChart" Unit="traffic" Line="#58ECD0" SecondLine="#FFB177"/>
+       <Grid>
+        <local:HistoryChart x:Name="NetworkChart" Unit="traffic" Line="#58ECD0" SecondLine="#FFB177"/>
+        <local:HistoryChart x:Name="CombinedChart" Unit="traffic" Line="#58ECD0" SecondLine="#FFB177"/>
+       </Grid>
       </DockPanel>
      </Border>
     </Grid>

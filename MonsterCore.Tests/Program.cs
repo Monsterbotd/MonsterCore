@@ -252,6 +252,8 @@ try
     primary.Save(local);
     var profiles = new TcpProfiles(primary, registry, (_, _) => log);
     var first = profiles.Primary;
+    Check(profiles.Dashboard() is { Servers: 1, Running: 0, Capacity: 0, Clients: 0, FailedStarts: 0 },
+        "Dashboard opens idle without counting offline capacity");
     await profiles.StartAsync(first, local);
     var draft = profiles.Draft();
     Check(!File.Exists(draft.FilePath) && !draft.Current.AutoStart && draft.Current.Address == "127.0.0.1",
@@ -267,7 +269,7 @@ try
     free.Start();
     int secondPort = ((IPEndPoint)free.LocalEndpoint).Port;
     free.Stop();
-    var second = profiles.Save(draft, draft.Current with { Port = secondPort, AutoStart = true });
+    var second = profiles.Save(draft, draft.Current with { Port = secondPort, AutoStart = true, MaxClients = 1 });
     await profiles.StartAsync(second, draft.Current);
     using var a = new TcpClient();
     using var b = new TcpClient();
@@ -277,20 +279,40 @@ try
     await a.GetStream().ReadExactlyAsync(buffer, deadline.Token);
     await b.GetStream().ReadExactlyAsync(buffer, deadline.Token);
     Check(first.Server.ConnectionCount == 1 && second.Server.ConnectionCount == 1, "Two live TCP profiles track separate clients");
+    await b.GetStream().WriteAsync(new byte[31], deadline.Token);
+    await WaitUntil(() => profiles.Dashboard().Totals.Received == 31 && profiles.Dashboard().Totals.Sent == 2 * welcomeBytes);
+    var both = profiles.Dashboard();
+    Check(both is { Servers: 2, Running: 2, Clients: 2, Capacity: 101, Totals.Accepted: 2 },
+        "Dashboard combines live clients, capacity, greetings and traffic");
+    using (var extra = new TcpClient())
+    {
+        await extra.ConnectAsync(IPAddress.Loopback, secondPort, deadline.Token);
+        await WaitUntil(() => profiles.Dashboard().Totals.Rejected == 1);
+        Check(profiles.Dashboard() is { Clients: 2, AtCapacity: 1, Totals.Accepted: 2 },
+            "Dashboard flags a full listener even when other servers have spare capacity");
+    }
+    var meter = new TrafficMeter();
+    Check(meter.Sample(both.Totals, 2) == (15.5, welcomeBytes), "Combined rates use actual elapsed time");
     try { profiles.Remove(second); throw new Exception("Removed running service"); }
     catch (InvalidOperationException) { Check(File.Exists(draft.FilePath), "Running profile cannot be removed"); }
     profiles.Save(draft, draft.Current with { Name = "Second listener", MaxClients = 3 });
-    Check(second.PendingNetwork && second.Server.ActiveSettings?.MaxClients == 100, "Saved changes wait for restart");
+    Check(second.PendingNetwork && second.Server.ActiveSettings?.MaxClients == 1, "Saved changes wait for restart");
+    Check(profiles.Dashboard() is { PendingRestarts: 1, Capacity: 101 }, "Pending limits do not change live capacity");
     await profiles.RestartAsync(second).WaitAsync(deadline.Token);
     Check(await b.GetStream().ReadAsync(buffer, deadline.Token) == 0 && second.Server.ActiveSettings?.MaxClients == 3,
         "Only restarted listener disconnects its client");
     await a.GetStream().WriteAsync(new byte[17], deadline.Token);
     await WaitUntil(() => first.Server.Statistics.Received == 17);
     Check(second.Server.Statistics.Received == 0 && first.Server.ConnectionCount == 1, "Other listener stays connected with independent traffic totals");
+    var afterRestart = profiles.Dashboard();
+    Check(afterRestart is { PendingRestarts: 0, AtCapacity: 0, Clients: 1, Capacity: 103, Totals.Received: 48, Totals.Rejected: 1 } &&
+        meter.Sample(afterRestart.Totals, 4) == (8.5, 0), "Restart preserves earlier bytes without spiking combined rates");
     await profiles.StopAsync(second);
     await a.GetStream().WriteAsync(new byte[2], deadline.Token);
     await WaitUntil(() => first.Server.Statistics.Received == 19);
     Check(first.Server.IsRunning && !second.Server.IsRunning, "Stopping one listener preserves the other");
+    Check(profiles.Dashboard() is { Running: 1, Capacity: 100, Clients: 1, Totals.Received: 50 },
+        "Stopped servers retain traffic but contribute no capacity");
     var restored = new TcpProfiles(primary, new ServiceManager([]), (_, _) => log);
     Check(restored.All.Count == 2 && restored.All[1].Server.Id == second.Server.Id &&
         restored.All[1].Store.Current == draft.Current, "Service identity, configuration and auto-start survive reload");
@@ -313,8 +335,11 @@ try
         var partial = await profiles.RunAllAsync(ServerAction.Start);
         Check(partial.Count == 2 && partial[0].Error is InvalidOperationException && partial[1].Error == null &&
             !first.Server.IsRunning && second.Server.IsRunning, "Port conflict does not block later starts");
+        Check(profiles.Dashboard() is { FailedStarts: 1, Running: 1, Capacity: 6, Totals.Received: 50 },
+            "Dashboard reports a failed bind without double-counting prior sessions");
     }
     await profiles.RunAllAsync(ServerAction.Start);
+    Check(profiles.Dashboard() is { FailedStarts: 0, Running: 2 }, "Successful retry clears dashboard warning");
     using var peer = new TcpClient();
     await peer.ConnectAsync(IPAddress.Loopback, secondPort, deadline.Token);
     await peer.GetStream().ReadExactlyAsync(buffer, deadline.Token);
@@ -351,7 +376,11 @@ try
     }
     Check(Directory.GetFiles(primary.Current.LogFolder, "*.log").Any(f => File.ReadAllText(f).Contains("after rename")),
         "Clearing the view preserves file logs");
+    var beforeRemoval = profiles.Dashboard();
     profiles.Remove(second);
+    Check(profiles.Dashboard() is { Servers: 1, Running: 0, Clients: 0, Capacity: 0 } &&
+        profiles.Dashboard().Totals == beforeRemoval.Totals && beforeRemoval.Totals.Accepted == 3,
+        "Removing a profile preserves app-session totals");
     Check(!File.Exists(draft.FilePath) && registry.Services.Single() == first.Server && File.Exists(primary.FilePath),
         "Removing a stopped profile preserves the primary server");
 }

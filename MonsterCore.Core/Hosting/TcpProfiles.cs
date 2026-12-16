@@ -12,6 +12,7 @@ public sealed class TcpProfile(SettingsStore store, ServerManager server, ILogge
     public SettingsStore Store { get; } = store;
     public ServerManager Server { get; } = server;
     public bool PendingNetwork { get; internal set; }
+    public string? StartError { get; internal set; }
 }
 
 // Profile edits are made on the UI thread. Listener operations go through ServiceManager.
@@ -22,6 +23,31 @@ public sealed class TcpProfiles
     private readonly ServiceManager _services;
     private readonly List<TcpProfile> _profiles = [];
     private readonly List<string> _warnings = [];
+    private TrafficTotals _removed;
+
+    public DashboardSnapshot Dashboard()
+    {
+        int running = 0, pending = 0, failed = 0, full = 0;
+        long clients = 0, capacity = 0;
+        var totals = _removed;
+        foreach (var profile in _profiles)
+        {
+            var server = profile.Server;
+            totals += server.LifetimeTotals;
+            if (profile.StartError != null) failed++;
+            if (!server.IsRunning) continue;
+            running++;
+            if (profile.PendingNetwork) pending++;
+            var count = server.ConnectionCount;
+            clients += count;
+            if (server.ActiveSettings is { } active)
+            {
+                capacity += active.MaxClients;
+                if (count >= active.MaxClients) full++;
+            }
+        }
+        return new(_profiles.Count, running, clients, capacity, full, pending, failed, totals);
+    }
     public IReadOnlyList<TcpProfile> All => _profiles;
     public IReadOnlyList<string> Warnings => _warnings;
     public TcpProfile Primary => _profiles[0];
@@ -114,14 +140,16 @@ public sealed class TcpProfiles
     {
         var settings = profile.PendingNetwork ? profile.Store.Current : profile.Server.ActiveSettings
             ?? throw new InvalidOperationException("Service is stopped.");
-        Validate(settings, profile);
         try
         {
+            Validate(settings, profile);
             await _services.RestartAsync(profile.Server.Id, settings);
             profile.PendingNetwork = false;
+            profile.StartError = null;
         }
-        catch
+        catch (Exception ex)
         {
+            profile.StartError = ex.Message;
             if (!profile.Server.IsRunning) profile.PendingNetwork = false;
             throw;
         }
@@ -131,13 +159,23 @@ public sealed class TcpProfiles
     {
         await _services.StopAsync(profile.Server.Id);
         profile.PendingNetwork = false;
+        profile.StartError = null;
     }
 
-    public Task StartAsync(TcpProfile profile, ServerSettings settings)
+    public async Task StartAsync(TcpProfile profile, ServerSettings settings)
     {
-        Validate(settings, profile);
-        profile.PendingNetwork = false;
-        return _services.StartAsync(profile.Server.Id, settings);
+        try
+        {
+            Validate(settings, profile);
+            await _services.StartAsync(profile.Server.Id, settings);
+            profile.PendingNetwork = false;
+            profile.StartError = null;
+        }
+        catch (Exception ex)
+        {
+            profile.StartError = ex.Message;
+            throw;
+        }
     }
 
     // Take a snapshot before awaiting. A failure on one listener must not skip the rest.
@@ -181,6 +219,7 @@ public sealed class TcpProfiles
         if (profile == Primary || !_profiles.Contains(profile))
             throw new InvalidOperationException("Only additional TCP services can be removed.");
         _services.RemoveStopped(profile.Server.Id, () => File.Delete(profile.Store.FilePath));
+        _removed += profile.Server.LifetimeTotals;
         _profiles.Remove(profile);
     }
 }
