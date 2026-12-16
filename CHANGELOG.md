@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-No changes yet.
+### Added
+
+- The Services page shows the TCP listener's address, port, client limit, uptime, idle timeout and startup preference.
+- Start, stop or restart TCP from Services. Restart applies pending network settings and asks for confirmation when clients are connected.
+- The TCP greeting for development builds is now `MONSTERCORE/1.1.0`.
 
 ## [1.0.0](https://github.com/Monsterbotd/ServerHost/releases/tag/1.0.0) — 2026-12-15
 

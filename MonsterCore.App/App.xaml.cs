@@ -28,6 +28,8 @@ public partial class App : Application
         builder.Services.AddSingleton<ILoggerProvider>(sp => sp.GetRequiredService<DiagnosticLog>());
         builder.Services.AddSingleton<TcpServer>();
         builder.Services.AddSingleton<ServerManager>();
+        builder.Services.AddSingleton<IManagedService>(sp => sp.GetRequiredService<ServerManager>());
+        builder.Services.AddSingleton<ServiceManager>();
         builder.Services.AddSingleton<MainWindow>();
 
         _host = builder.Build();
@@ -49,7 +51,7 @@ public partial class App : Application
                 {
                     try
                     {
-                        await host.Services.GetRequiredService<ServerManager>().StopAsync();
+                        await host.Services.GetRequiredService<ServiceManager>().StopAllAsync();
                         await host.StopAsync();
                     }
                     finally { host.Dispose(); }

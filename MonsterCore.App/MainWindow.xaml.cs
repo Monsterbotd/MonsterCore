@@ -5,6 +5,7 @@ using System.IO;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -16,6 +17,7 @@ namespace MonsterCore.App;
 public partial class MainWindow : Window
 {
     private readonly ServerManager _serverManager;
+    private readonly ServiceManager _services;
     private readonly ObservableCollection<ClientRow> _connections = new();
     private readonly DispatcherTimer _uiTimer;
 
@@ -27,13 +29,16 @@ public partial class MainWindow : Window
     private System.Windows.Forms.NotifyIcon? _tray;
     private bool _applying;
 
-    public MainWindow(ServerManager serverManager, DiagnosticLog log, ILogger<MainWindow> logger, SettingsStore store)
+    public MainWindow(ServerManager serverManager, ServiceManager services, DiagnosticLog log, ILogger<MainWindow> logger, SettingsStore store)
     {
         _store = store;
         _log = log;
         _logger = logger;
         InitializeComponent();
-        VersionText.Text = $"MonsterCore    v{typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
+        _services = services;
+        ServiceName.Text = serverManager.DisplayName;
+        var version = typeof(MainWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        VersionText.Text = $"MonsterCore    v{version?.Split('+')[0]}";
         LevelFilter.ItemsSource = new[] { "All levels", "Trace", "Debug", "Information", "Warning", "Error", "Critical" };
         LevelFilter.SelectedIndex = 0;
         _serverManager = serverManager;
@@ -51,6 +56,15 @@ public partial class MainWindow : Window
         RefreshStatus();
     }
 
+    private void SyncNetworkFields(ServerSettings s)
+    {
+        PortTextBox.Text = s.Port.ToString();
+        LimitBox.Text = s.MaxClients.ToString();
+        IdleBox.Text = s.IdleSeconds.ToString();
+        LocalIpText.Text = s.Address == "0.0.0.0" ? ServerManager.GetPrimaryLocalIpv4Address() : s.Address;
+        LocalIpText.ToolTip = $"Listener address: {s.Address}";
+    }
+
     private void ApplySettings()
     {
         var s = _store.Current;
@@ -58,14 +72,7 @@ public partial class MainWindow : Window
         Title = s.Name == "MonsterCore" ? s.Name : $"{s.Name} | MonsterCore";
         Subtitle.Text = $"{(s.Description.Length == 0 ? "Local server management" : s.Description)}";
         Subtitle.ToolTip = Subtitle.Text;
-        if (!_serverManager.IsRunning)
-        {
-            PortTextBox.Text = s.Port.ToString();
-            LimitBox.Text = s.MaxClients.ToString();
-            IdleBox.Text = s.IdleSeconds.ToString();
-            LocalIpText.Text = s.Address == "0.0.0.0" ? ServerManager.GetPrimaryLocalIpv4Address() : s.Address;
-            LocalIpText.ToolTip = $"Listener address: {s.Address}";
-        }
+        if (!_serverManager.IsRunning) SyncNetworkFields(s);
         _applying = true;
         _log.Configure(s);
         DebugToggle.IsChecked = s.DebugMode;
@@ -94,7 +101,10 @@ public partial class MainWindow : Window
     {
         var dialog = new SettingsWindow(_store, _serverManager.IsRunning) { Owner = this };
         if (dialog.ShowDialog() != true) return;
-        _pendingNetwork = _serverManager.IsRunning;
+        var saved = _store.Current;
+        _pendingNetwork = _serverManager.ActiveSettings is { } active &&
+            (active.Address != saved.Address || active.Port != saved.Port ||
+             active.MaxClients != saved.MaxClients || active.IdleSeconds != saved.IdleSeconds);
         ApplySettings();
         _logger.LogInformation("Saved settings for {Server}", _store.Current.Name);
         RefreshStatus();
@@ -125,15 +135,34 @@ public partial class MainWindow : Window
 
     private async void StartStopButton_Click(object sender, RoutedEventArgs e) => await ToggleServerAsync();
 
-    private async Task ToggleServerAsync()
+    private async void RestartClick(object sender, RoutedEventArgs e)
     {
-        StartStopButton.IsEnabled = SettingsButton.IsEnabled = false;
+        if (!_serverManager.IsRunning) return;
+        if (_serverManager.ConnectionCount > 0 && MessageBox.Show(this,
+            $"Restart TCP Server and disconnect {_serverManager.ConnectionCount} client(s)?",
+            "Restart service", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        await ToggleServerAsync(restart: true);
+    }
+
+    private async Task ToggleServerAsync(bool restart = false)
+    {
+        if (!StartStopButton.IsEnabled || _closing) return;
+        StartStopButton.IsEnabled = SettingsButton.IsEnabled = ServiceToggle.IsEnabled = RestartButton.IsEnabled = false;
 
         try
         {
-            if (_serverManager.IsRunning)
+            if (restart)
             {
-                await _serverManager.StopAsync();
+                var next = _pendingNetwork ? _store.Current : _serverManager.ActiveSettings!;
+                await _services.RestartAsync(_serverManager.Id, next);
+                if (_pendingNetwork) SyncNetworkFields(next);
+                _pendingNetwork = false;
+                _lastRx = _lastTx = 0;
+                _lastNetwork = Stopwatch.GetTimestamp();
+            }
+            else if (_serverManager.IsRunning)
+            {
+                await _services.StopAsync(_serverManager.Id);
                 if (_pendingNetwork)
                 {
                     ApplySettings();
@@ -158,7 +187,7 @@ public partial class MainWindow : Window
                 }
 
                 var settings = _store.Current with { Port = port, MaxClients = limit, IdleSeconds = idle };
-                await _serverManager.StartAsync(settings);
+                await _services.StartAsync(_serverManager.Id, settings);
                 if (settings.Address == "0.0.0.0") LocalIpText.Text = ServerManager.GetPrimaryLocalIpv4Address();
                 _lastRx = _lastTx = 0;
                 _lastNetwork = Stopwatch.GetTimestamp();
@@ -166,12 +195,17 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            if (!_serverManager.IsRunning && _pendingNetwork)
+            {
+                SyncNetworkFields(_store.Current);
+                _pendingNetwork = false;
+            }
             _logger.LogError(ex, "Server operation failed");
             MessageBox.Show(ex.Message, "Server error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
-            StartStopButton.IsEnabled = SettingsButton.IsEnabled = true;
+            StartStopButton.IsEnabled = SettingsButton.IsEnabled = ServiceToggle.IsEnabled = true;
             RefreshStatus();
         }
     }
@@ -254,6 +288,8 @@ public partial class MainWindow : Window
         PageTitle.Text = selected.Content.ToString();
         bool overview = selected == OverviewNav;
         bool performance = selected == PerformanceNav;
+        ServicesPage.Visibility = selected == ServicesNav ? Visibility.Visible : Visibility.Collapsed;
+        if (selected == ServicesNav) RefreshService();
         Dashboard.Visibility = overview || performance ? Visibility.Visible : Visibility.Collapsed;
         Totals.Visibility = ControlsPanel.Visibility = overview ? Visibility.Visible : Visibility.Collapsed;
         Range.Visibility = performance ? Visibility.Visible : Visibility.Collapsed;
@@ -337,6 +373,25 @@ public partial class MainWindow : Window
         ShowStatistics();
     }
 
+    private void RefreshService()
+    {
+        var active = _serverManager.ActiveSettings;
+        bool running = _serverManager.IsRunning;
+        ServiceState.Text = running ? "Running" : "Stopped";
+        ServiceState.Foreground = running ? Brushes.MediumAquamarine : Brushes.LightSlateGray;
+        ServiceToggle.Content = running ? "Stop" : "Start";
+        ServiceToggle.Background = StartStopButton.Background;
+        RestartButton.IsEnabled = running && StartStopButton.IsEnabled;
+        ServiceEndpoint.Text = $"{active?.Address ?? _store.Current.Address}:{active?.Port.ToString() ?? PortTextBox.Text}";
+        ServiceClients.Text = $"{_serverManager.ConnectionCount} / {active?.MaxClients.ToString() ?? LimitBox.Text}";
+        string idle = active?.IdleSeconds.ToString() ?? IdleBox.Text;
+        ServiceTimeout.Text = idle == "0" ? "Off" : $"{idle} s";
+        ServiceAuto.Text = _store.Current.AutoStart ? "On" : "Off";
+        ServiceHint.Text = _pendingNetwork ? $"Restart to apply saved network settings ({_store.Current.Address}:{_store.Current.Port})."
+            : running ? "Restarting disconnects all clients and resets session counters."
+            : "Start uses the session controls on Overview. Use Configure to save defaults.";
+    }
+
     private void RefreshStatus()
     {
         FileStatus.Text = _log.Status;
@@ -346,7 +401,8 @@ public partial class MainWindow : Window
         StatusDot.Fill = running ? Brushes.MediumAquamarine : Brushes.LightSlateGray;
         StartStopButton.Background = running ? Brushes.LightSalmon : Brushes.YellowGreen;
         StartStopButton.Content = running ? "Stop Server" : "Start Server";
-        PortTextBox.IsEnabled = LimitBox.IsEnabled = IdleBox.IsEnabled = !running;
+        PortTextBox.IsEnabled = LimitBox.IsEnabled = IdleBox.IsEnabled = !running && StartStopButton.IsEnabled;
+        RefreshService();
         RefreshMetrics(running);
         ConnectionCountText.Text = _serverManager.ConnectionCount.ToString(CultureInfo.InvariantCulture);
 
@@ -408,7 +464,7 @@ public partial class MainWindow : Window
         IsEnabled = false;
         _uiTimer.Stop();
         await Task.Yield();
-        try { await _serverManager.StopAsync(); }
+        try { await _services.StopAllAsync(); }
         catch (Exception ex) { _logger.LogError(ex, "Shutdown failed"); }
         _logger.LogInformation("Closing MonsterCore");
         _canClose = true;

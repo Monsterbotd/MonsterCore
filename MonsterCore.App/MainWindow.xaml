@@ -47,6 +47,7 @@
       <TextBlock Text="MonsterCore" FontWeight="Bold" FontSize="18" Margin="10,0,0,0" VerticalAlignment="Center"/>
      </StackPanel>
      <RadioButton x:Name="OverviewNav" Style="{StaticResource Nav}" Content="Overview" Tag="&#xE80F;" IsChecked="True" Checked="PageChanged"/>
+     <RadioButton x:Name="ServicesNav" Style="{StaticResource Nav}" Content="Services" Tag="&#xE8F1;" Checked="PageChanged"/>
      <RadioButton x:Name="PerformanceNav" Style="{StaticResource Nav}" Content="Performance" Tag="&#xE9D9;"  Checked="PageChanged"/>
      <RadioButton x:Name="ClientsNav" Style="{StaticResource Nav}" Content="Clients" Tag="&#xE716;"  Checked="PageChanged"/>
      <RadioButton x:Name="LogsNav" Style="{StaticResource Nav}" Content="Logs" Tag="&#xE9F9;"  Checked="PageChanged"/>
@@ -71,6 +72,32 @@
     </StackPanel>
    </DockPanel>
    <Grid>
+    <StackPanel x:Name="ServicesPage" Visibility="Collapsed">
+     <Border Style="{StaticResource Panel}">
+      <StackPanel>
+       <DockPanel>
+        <Border DockPanel.Dock="Right" CornerRadius="12" Background="#0D1320" Padding="12,5">
+         <TextBlock x:Name="ServiceState" FontWeight="SemiBold"/>
+        </Border>
+        <TextBlock x:Name="ServiceName" Style="{StaticResource Heading}"/>
+       </DockPanel>
+       <TextBlock x:Name="ServiceEndpoint" FontFamily="Consolas" Foreground="#8AB8FF" Margin="0,6,0,18"/>
+       <UniformGrid Columns="4">
+        <StackPanel><TextBlock Text="Clients / limit" Style="{StaticResource Caption}"/><TextBlock x:Name="ServiceClients" FontSize="18"/></StackPanel>
+        <StackPanel><TextBlock Text="Uptime" Style="{StaticResource Caption}"/><TextBlock Text="{Binding Text, ElementName=UptimeText}" FontSize="18"/></StackPanel>
+        <StackPanel><TextBlock Text="Idle timeout" Style="{StaticResource Caption}"/><TextBlock x:Name="ServiceTimeout" FontSize="18"/></StackPanel>
+        <StackPanel><TextBlock Text="Start with app" Style="{StaticResource Caption}"/><TextBlock x:Name="ServiceAuto" FontSize="18"/></StackPanel>
+       </UniformGrid>
+       <Border Height="1" Background="#29364B" Margin="0,18"/>
+       <TextBlock x:Name="ServiceHint" TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,0,0,14"/>
+       <StackPanel Orientation="Horizontal">
+        <Button x:Name="ServiceToggle" Click="StartStopButton_Click" Width="100" Background="#53E4C2" Foreground="#0D1922"/>
+        <Button x:Name="RestartButton" Click="RestartClick" Content="Restart" Margin="10,0" ToolTip="Disconnect clients and restart the TCP listener"/>
+        <Button Content="Configure" Click="SettingsClick" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
+       </StackPanel>
+      </StackPanel>
+     </Border>
+    </StackPanel>
     <Grid x:Name="Dashboard">
      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="*"/></Grid.RowDefinitions>
      <UniformGrid x:Name="Totals" Columns="4" Margin="0,0,0,12">

@@ -214,6 +214,45 @@ await server.StartAsync(testPort);
 Check(server.Statistics == default, "Restart resets counters");
 await server.StopAsync();
 
+var tcp = new ServerManager(server);
+var other = new TestService();
+var services = new ServiceManager([tcp, other]);
+var local = new ServerSettings { Address = "127.0.0.1", Port = testPort };
+Check(services.Services.Count() == 2, "Two managed services registered");
+try { _ = new ServiceManager([tcp, tcp]); throw new Exception("Duplicate ID accepted"); }
+catch (ArgumentException) { Check(true, "Duplicate service IDs rejected"); }
+await services.StartAsync(other.Id, local);
+await services.StartAsync(tcp.Id, local);
+using (var connected = new TcpClient())
+{
+    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+    await connected.ConnectAsync(IPAddress.Loopback, testPort, deadline.Token);
+    var bytes = new byte[welcomeBytes];
+    await connected.GetStream().ReadExactlyAsync(bytes, deadline.Token);
+    Check(Encoding.UTF8.GetString(bytes) == welcome, "Managed TCP greeting");
+    try { await services.RestartAsync(tcp.Id, local with { Port = 0 }); throw new Exception("Invalid restart accepted"); }
+    catch (InvalidDataException) { Check(tcp.IsRunning && tcp.ConnectionCount == 1, "Invalid restart preserves connections"); }
+    await services.RestartAsync(tcp.Id, local with { MaxClients = 8 }).WaitAsync(deadline.Token);
+    Check(await connected.GetStream().ReadAsync(bytes, deadline.Token) == 0 && tcp.ConnectionCount == 0 &&
+        tcp.ActiveSettings?.MaxClients == 8 && other.IsRunning, "Restart drains only the selected service and applies settings");
+    using var reconnected = new TcpClient();
+    await reconnected.ConnectAsync(IPAddress.Loopback, testPort, deadline.Token);
+    await reconnected.GetStream().ReadExactlyAsync(bytes, deadline.Token);
+    Check(Encoding.UTF8.GetString(bytes) == welcome, "Restarted service accepts new clients");
+    await services.StopAllAsync().WaitAsync(deadline.Token);
+    Check(!tcp.IsRunning && !other.IsRunning && tcp.ActiveSettings == null, "Shutdown stops all managed services");
+}
+
+sealed class TestService : IManagedService
+{
+    public string Id => "test";
+    public string DisplayName => "Test service";
+    public bool IsRunning { get; private set; }
+    public void ValidateStart(ServerSettings settings) => settings.Validate();
+    public Task StartAsync(ServerSettings settings) { IsRunning = true; return Task.CompletedTask; }
+    public Task StopAsync() { IsRunning = false; return Task.CompletedTask; }
+}
+
 sealed class TestStream(bool close = false) : MemoryStream
 {
     private int _remaining = 3;

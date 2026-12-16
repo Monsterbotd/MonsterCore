@@ -7,7 +7,7 @@ namespace MonsterCore.Networking.Tcp;
 
 public sealed class TcpServer(ILogger<TcpServer> logger) : IAsyncDisposable
 {
-    internal IPAddress BindAddress { get; init; } = IPAddress.Any;
+    public IPAddress BindAddress { get; internal init; } = IPAddress.Any;
     private readonly SemaphoreSlim _lifetime = new(1, 1);
     private TcpListener? _listener;
     private CancellationTokenSource? _stop;

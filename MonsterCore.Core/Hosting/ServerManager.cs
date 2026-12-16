@@ -8,8 +8,11 @@ namespace MonsterCore.Core.Hosting;
 
 public sealed record BindingChoice(string Address, string Label);
 
-public sealed class ServerManager
+public sealed class ServerManager : IManagedService
 {
+    public string Id => "tcp";
+    public string DisplayName => "TCP Server";
+    public ServerSettings? ActiveSettings { get; private set; }
     private readonly TcpServer _tcpServer;
 
     public ServerManager(TcpServer tcpServer)
@@ -28,15 +31,22 @@ public sealed class ServerManager
     public event EventHandler<ClientConnectionInfo>? ClientConnected;
     public event EventHandler<ClientConnectionInfo>? ClientDisconnected;
 
-    public Task StartAsync(int port, CancellationToken cancellationToken = default) =>
-        _tcpServer.StartAsync(port, cancellationToken);
-
     public ServerStats Statistics => _tcpServer.Statistics;
 
-    public Task StartAsync(int port, int limit, int idleSeconds) =>
-        _tcpServer.StartAsync(port, limit, idleSeconds);
+    public Task StartAsync(int port, CancellationToken cancellationToken = default) =>
+        StartCoreAsync(new ServerSettings { Address = _tcpServer.BindAddress.ToString(), Port = port }, cancellationToken);
 
-    public Task StopAsync() => _tcpServer.StopAsync();
+    public Task StartAsync(int port, int limit, int idleSeconds) =>
+        StartCoreAsync(new ServerSettings
+        {
+            Address = _tcpServer.BindAddress.ToString(), Port = port, MaxClients = limit, IdleSeconds = idleSeconds
+        }, default);
+
+    public async Task StopAsync()
+    {
+        await _tcpServer.StopAsync().ConfigureAwait(false);
+        ActiveSettings = null;
+    }
 
     public bool DisconnectClient(Guid clientId) => _tcpServer.DisconnectClient(clientId);
 
@@ -64,12 +74,23 @@ public sealed class ServerManager
         return choices;
     }
 
-    public Task StartAsync(ServerSettings settings)
+    public void ValidateStart(ServerSettings settings)
     {
         settings.Validate();
         if (!GetBindings().Any(x => x.Address == settings.Address))
             throw new InvalidOperationException($"Saved IP {settings.Address} is unavailable. Select another address in Settings > Network.");
-        return _tcpServer.StartAsync(IPAddress.Parse(settings.Address), settings.Port, settings.MaxClients, settings.IdleSeconds);
+    }
+
+    public Task StartAsync(ServerSettings settings)
+    {
+        ValidateStart(settings);
+        return StartCoreAsync(settings, default);
+    }
+
+    private async Task StartCoreAsync(ServerSettings settings, CancellationToken token)
+    {
+        await _tcpServer.StartAsync(IPAddress.Parse(settings.Address), settings.Port, settings.MaxClients, settings.IdleSeconds, token).ConfigureAwait(false);
+        ActiveSettings = settings;
     }
 
     public static string GetPrimaryLocalIpv4Address()
