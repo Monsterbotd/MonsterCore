@@ -85,7 +85,7 @@
    <Grid>
     <StackPanel x:Name="ServicesPage" Visibility="Collapsed">
      <DockPanel Margin="0,0,0,10">
-      <Button DockPanel.Dock="Right" Content="+ Add TCP server" Click="AddService" Margin="0" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
+      <Button DockPanel.Dock="Right" Content="+ Add Service" Click="AddService" Margin="0" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}">
        <Button x:Name="StartAllButton" Content="Start All" Click="StartAllClick" Padding="12,8" Foreground="#53E4C2"
                ToolTip="Start stopped servers using their session settings"/>

@@ -33,8 +33,11 @@ public partial class MainWindow : Window
     private System.Windows.Forms.NotifyIcon? _tray;
     private bool _applying;
 
-    public MainWindow(TcpProfiles profiles, ServiceManager services, DiagnosticLog log, ILogger<MainWindow> logger)
+    private readonly ServiceCatalog _catalog;
+
+    public MainWindow(TcpProfiles profiles, ServiceManager services, ServiceCatalog catalog, DiagnosticLog log, ILogger<MainWindow> logger)
     {
+        _catalog = catalog;
         _profiles = profiles;
         _selected = profiles.Primary;
         _log = log;
@@ -126,22 +129,26 @@ public partial class MainWindow : Window
 
     private void SettingsClick(object sender, RoutedEventArgs e) => EditService(_profiles.Primary);
     private void ConfigureService(object sender, RoutedEventArgs e) => EditService(_selected);
-    private void AddService(object sender, RoutedEventArgs e) => EditService(null);
-
-    private void EditService(TcpProfile? profile)
+    private void AddService(object sender, RoutedEventArgs e)
     {
-        var previous = profile?.Store.Current;
-        var dialog = new SettingsWindow(_profiles, profile?.Store ?? _profiles.Draft(), profile?.Server.IsRunning == true) { Owner = this };
+        var wizard = new ServiceWizard(_catalog, _profiles) { Owner = this };
+        if (wizard.ShowDialog() != true || wizard.Created is not { } created) return;
+        var row = new ServiceRow(created);
+        _rows.Add(row);
+        ServiceList.SelectedItem = row;
+        ServiceList.ScrollIntoView(row);
+        created.Logger.LogInformation("Created TCP service {Server}", created.Store.Current.Name);
+        UpdateServerFilter();
+        RefreshStatus();
+    }
+
+    private void EditService(TcpProfile profile)
+    {
+        var previous = profile.Store.Current;
+        var dialog = new SettingsWindow(_profiles, profile.Store, profile.Server.IsRunning) { Owner = this };
         if (dialog.ShowDialog() != true || dialog.Saved is not { } saved) return;
-        bool networkChanged = previous == null || !previous.HasSameNetwork(saved.Store.Current);
+        bool networkChanged = !previous.HasSameNetwork(saved.Store.Current);
         if (networkChanged) _sessionFields.Remove(saved);
-        if (profile == null)
-        {
-            var row = new ServiceRow(saved);
-            _rows.Add(row);
-            ServiceList.SelectedItem = row;
-            ServiceList.ScrollIntoView(row);
-        }
         if (saved == _profiles.Primary) ApplyAppSettings();
         if (saved == _selected) ApplySettings(networkChanged);
         saved.Logger.LogInformation("Saved settings for {Server}", saved.Store.Current.Name);

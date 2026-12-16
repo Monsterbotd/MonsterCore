@@ -32,10 +32,13 @@ server, then **Overview** to see its own counters and session controls.
 
 ## Running multiple TCP servers
 
-Open **Services → Add TCP server**. Give the server a unique name, check the
-address and port under **Network**, then choose **Create**. Select the new
-row and click **Start**. Added servers default to **This PC only** and have
-automatic startup turned off. The original server keeps its saved settings.
+Open **Services → Add Service** and choose **TCP Server**. Give the service
+a unique name, then click **Next** to set the address, port, client limit and
+idle timeout. New services default to **This PC only** with automatic startup off.
+
+Choose **Review** to check the settings. **Back** keeps your edits and **Cancel**
+discards the draft. **Create** saves and selects the stopped service. Click
+**Start** to run it now. Automatic startup takes effect the next time MonsterCore opens.
 
 Selecting a row switches Overview and the Performance traffic chart to that server.
 CPU and memory describe the whole application. Logs include the server name.

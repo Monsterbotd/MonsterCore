@@ -127,6 +127,8 @@ public sealed class TcpProfiles
             new ServerSettings { Name = $"TCP Server {n}", Address = "127.0.0.1", Port = port });
     }
 
+    public void ValidateNew(ServerSettings settings) => Validate(settings);
+
     private void Validate(ServerSettings settings, TcpProfile? except = null)
     {
         settings.Validate();

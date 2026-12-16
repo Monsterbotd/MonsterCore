@@ -299,6 +299,16 @@ try
     var draft = profiles.Draft();
     Check(!File.Exists(draft.FilePath) && !draft.Current.AutoStart && draft.Current.Address == "127.0.0.1",
         "New service drafts are local, stopped and unsaved");
+    profiles.ValidateNew(draft.Current);
+    Check(!File.Exists(draft.FilePath) && profiles.All.Count == 1 && registry.Services.Count() == 1,
+        "Reviewing a service draft does not save or register it");
+    foreach (var invalid in new[] { draft.Current with { Name = " " }, draft.Current with { Name = local.Name },
+        draft.Current with { Port = testPort }, draft.Current with { MaxClients = 0 }, draft.Current with { IdleSeconds = -1 } })
+    {
+        try { profiles.ValidateNew(invalid); throw new Exception("Invalid service draft accepted"); }
+        catch (InvalidDataException) { }
+    }
+    Check(!File.Exists(draft.FilePath) && profiles.All.Count == 1, "Wizard validation rejects invalid or conflicting drafts without writes");
     foreach (var invalid in new[] { draft.Current with { Name = local.Name.ToLowerInvariant() },
         draft.Current with { Address = "0.0.0.0", Port = testPort } })
     {
@@ -311,6 +321,8 @@ try
     int secondPort = ((IPEndPoint)free.LocalEndpoint).Port;
     free.Stop();
     var second = profiles.Save(draft, draft.Current with { Port = secondPort, AutoStart = true, MaxClients = 1 });
+    Check(!second.Server.IsRunning && second.Store.Current.AutoStart && registry.Services.Count() == 2,
+        "Creating a service with automatic startup still leaves it stopped until launch");
     foreach (var path in new[] { primary.FilePath, draft.FilePath })
     {
         try { profiles.Export(path, local with { Name = "Overwrite" }); throw new Exception("Export overwrote a profile"); }

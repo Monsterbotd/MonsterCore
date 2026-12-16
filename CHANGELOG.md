@@ -4,6 +4,7 @@
 
 ### 1.2.0 development
 
+- **Services → Add Service** guides you through choosing a service type, configuring its network settings and reviewing the draft before saving.
 - A built-in service catalog creates a separate TCP listener for each existing profile.
 - Services can use their own configuration types. Passing the wrong settings to a running service leaves its connections intact.
 - Development builds send `MONSTERCORE/1.2.0` as the TCP greeting.

@@ -9,7 +9,6 @@ namespace MonsterCore.App;
 public partial class SettingsWindow : Window
 {
     private readonly SettingsStore _store;
-    private readonly List<BindingChoice> _choices = ServerManager.GetBindings();
 
     private readonly TcpProfiles _profiles;
     public TcpProfile? Saved { get; private set; }
@@ -26,14 +25,8 @@ public partial class SettingsWindow : Window
         if (store != profiles.Primary.Store)
         {
             AppTab.Visibility = LoggingTab.Visibility = ProfileTools.Visibility = Visibility.Collapsed;
-            bool create = !profiles.All.Any(p => p.Store == store);
-            Title = DialogHeading.Text = create ? "Add TCP server" : "Configure TCP server";
-            if (create)
-            {
-                SaveButton.Content = "Create";
-                Hint.Text = "Review the address and port under Network. New servers are stopped until you start them.";
-            }
-            else if (!online) Hint.Text = "Save changes to this TCP server. Logging and app settings are shared.";
+            Title = DialogHeading.Text = "Configure TCP server";
+            if (!online) Hint.Text = "Save changes to this TCP server. Logging and app settings are shared.";
         }
         Populate(store.Current);
     }
@@ -43,12 +36,7 @@ public partial class SettingsWindow : Window
         ServerName.Text = s.Name;
         Description.Text = s.Description;
         AutoStart.IsChecked = s.AutoStart;
-        Adapter.ItemsSource = _choices.Any(x => x.Address == s.Address) ? _choices :
-            _choices.Append(new BindingChoice(s.Address, $"Unavailable ({s.Address})")).ToList();
-        Adapter.SelectedValue = s.Address;
-        Port.Text = s.Port.ToString();
-        Limit.Text = s.MaxClients.ToString();
-        Idle.Text = s.IdleSeconds.ToString();
+        Network.Populate(s);
         Minimum.SelectedItem = s.MinimumLevel;
         Retention.Text = s.RetentionDays.ToString();
         Folder.Text = s.LogFolder;
@@ -60,18 +48,17 @@ public partial class SettingsWindow : Window
 
     private ServerSettings Draft()
     {
-        if (!int.TryParse(Port.Text, out int port) || !int.TryParse(Limit.Text, out int limit)
-            || !int.TryParse(Idle.Text, out int idle) || !int.TryParse(Retention.Text, out int days))
-            throw new InvalidDataException("Use whole numbers for port, client limit, idle timeout and retention.");
-        var s = new ServerSettings
+        if (!int.TryParse(Retention.Text, out int days))
+            throw new InvalidDataException("Use a whole number for log retention.");
+        var s = Network.Apply(new ServerSettings
         {
             Name = ServerName.Text.Trim(), Description = Description.Text.Trim(),
-            AutoStart = AutoStart.IsChecked == true, Address = (string)Adapter.SelectedValue,
-            Port = port, MaxClients = limit, IdleSeconds = idle, MinimumLevel = (LogLevel)Minimum.SelectedItem,
+            AutoStart = AutoStart.IsChecked == true,
+            MinimumLevel = (LogLevel)Minimum.SelectedItem,
             RetentionDays = days, LogFolder = Folder.Text.Trim(), DebugMode = Debug.IsChecked == true,
             MinimizeToTray = Tray.IsChecked == true, StartMinimized = Minimized.IsChecked == true,
             ConfirmExit = Confirm.IsChecked == true
-        };
+        });
         s.Validate();
         return s;
     }
