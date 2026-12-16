@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+No changes yet.
+
+## [1.1.0](https://github.com/Monsterbotd/MonsterCore/releases/tag/1.1.0) — 2026-12-16
+
 ### Added
 
 - Clients lists all live TCP connections with server names, listening ports, per-client traffic, search and an independent server filter. Disconnect Selected targets the connection shown beside the button.
@@ -13,7 +17,7 @@
 - New profiles default to local-only connections. MonsterCore checks for duplicate names and overlapping addresses and ports before saving.
 - The Services page shows the TCP listener's address, port, client limit, uptime, idle timeout and startup preference.
 - Start, stop or restart TCP from Services. Restart applies pending network settings and asks for confirmation when clients are connected.
-- The TCP greeting for development builds is now `MONSTERCORE/1.1.0`.
+- The TCP greeting is now `MONSTERCORE/1.1.0`.
 
 ### Fixed
 
@@ -21,7 +25,7 @@
 - Settings export protects the primary settings file and the folder containing additional server profiles.
 - Editing a description or logging preference preserves temporary network settings. Start All reports invalid session input on Dashboard.
 
-## [1.0.0](https://github.com/Monsterbotd/ServerHost/releases/tag/1.0.0) — 2026-12-15
+## [1.0.0](https://github.com/Monsterbotd/MonsterCore/releases/tag/1.0.0) — 2026-12-15
 
 First stable release for Windows x64. The ZIP includes the .NET runtime.
 

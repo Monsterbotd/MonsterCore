@@ -1,20 +1,16 @@
-# MonsterCore 1.0.0
+# MonsterCore 1.1.0
 
-MonsterCore's first stable release supports local TCP hosting on Windows x64.
+Run multiple TCP servers in one Windows app. Each server has its own address, port, connection limits and startup preferences.
 
-## Get started
+- Use **Services** to add and configure servers. **Start All** starts stopped servers, **Stop All** stops running servers and **Restart All** restarts only the servers already running.
+- Check combined traffic, capacity and health on **Dashboard**.
+- Search **Clients** across servers and disconnect a selected connection.
+- Filter **Logs** by server, level and text before copying or exporting.
 
-Download MonsterCore-1.0.0-win-x64.zip from the release assets. Extract it to a writable folder and launch MonsterCore.exe. The package includes the .NET runtime. Existing MonsterCore settings carry over, including automatic startup.
+## Install or upgrade
 
-For local testing, select **Settings > Network > This PC only** and use MonsterCore.TestClient.exe to connect to 127.0.0.1 on the configured port. The default port is 42000. The server sends MONSTERCORE/1.0.0 followed by a newline.
+Download **MonsterCore-1.1.0-win-x64.zip** and its **.zip.sha256** checksum. Verify the ZIP, extract it to a writable folder and launch **MonsterCore.exe**. The .NET runtime is included. Close the previous version first. Saved settings carry over, including automatic startup.
 
-## Included
+For local testing, choose **This PC only** under Network. Added profiles use this setting by default. A fresh primary server defaults to all IPv4 interfaces on port 42000. Clients that check the greeting should expect `MONSTERCORE/1.1.0` followed by a newline.
 
-- TCP listener with connection limits, idle timeouts, per-client counters and graceful shutdown.
-- Live CPU, RAM and traffic charts, searchable logs and diagnostic exports.
-- Saved profiles, adapter selection and optional startup when the app opens.
-- Standalone test client, quick checks, a 30-minute stability test and SHA-256 checksums.
-
-## Scope
-
-The Windows executables are unsigned. The default listener binds to all local IPv4 interfaces. Use this release on trusted networks only. Authentication and TLS are not included.
+The Windows binaries are unsigned. Use trusted networks only. This release provides plain TCP without authentication or TLS.

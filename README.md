@@ -1,6 +1,6 @@
-# MonsterCore 1.1.0 (development)
+# MonsterCore 1.1.0
 
-[Changelog](CHANGELOG.md) · [Download MonsterCore 1.0.0](https://github.com/Monsterbotd/ServerHost/releases/tag/1.0.0)
+[Changelog](CHANGELOG.md) · [Download MonsterCore 1.1.0](https://github.com/Monsterbotd/MonsterCore/releases/tag/1.1.0)
 
 Windows server-hosting foundation built with C#, WPF, .NET 10, the .NET Generic Host, and an asynchronous TCP listener.
 
@@ -57,7 +57,7 @@ hidden entries and files on disk.
 
 Additional profiles live in `%LOCALAPPDATA%\MonsterCore\Services`. Stop an
 additional server before removing its profile. Closing MonsterCore stops all
-running listeners. The 1.0.0 download above hosts only the primary server.
+running listeners. Version 1.0.0 hosts only the primary server.
 
 ## Current features
 

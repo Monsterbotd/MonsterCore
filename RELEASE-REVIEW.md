@@ -1,6 +1,6 @@
-# MonsterCore 1.1.0-dev stability review
+# MonsterCore 1.1.0 stability review
 
-Reviewed on December 15, 2026. This is a development build for local use. The review covered TCP start, restart and shutdown, profile persistence, bulk actions, dashboard counters, client selection, logging and Windows packaging.
+Reviewed the development build on December 15, 2026, before final packaging. The review covered TCP start, restart and shutdown, profile persistence, bulk actions, dashboard counters, client selection, logging and Windows packaging.
 
 ## Findings and fixes
 
@@ -28,9 +28,15 @@ Reviewed on December 15, 2026. This is a development build for local use. The re
 
 An isolated process repeated ten batches of 100 loopback starts and stops without clients. After a half-second pause, counts ranged from 358 to 367. After forced collection and finalization in the probe they ranged from 260 to 267, including 262 in batches three through nine. The immediate increase did not accumulate by 100 handles per batch. No forced collection was added to the app.
 
-## Remaining release checks
+## 30-minute extended test
 
-The short run showed no sustained managed heap growth. Repeat the standard 30-minute test on the release candidate. The runner measures its own resources. Long-running WPF memory use and high client counts remain unverified.
+The December 15 report `MonsterCore-Stability-20261215-213133.txt` identifies MonsterCore 1.1.0. The run passed with 6,285 cycles, 25,152 simulated sessions, 6,435,840 live TCP bytes and 100 listener restarts. All 60 active samples recorded 12 simulated sessions and four live TCP clients. Both counts reached zero at shutdown.
+
+Managed memory ranged from 0.58 to 0.60 MiB while active and ended at 0.41 MiB. The working set ranged from 77.0 to 82.5 MiB and ended at 81.2 MiB. Handles ranged from 330 to 366 and ended at 361. Average handles fell from 345.2 in the first five minutes to 336.4 in the last five. The run showed no sustained managed heap or handle growth.
+
+## Remaining limitations
+
+The report identifies the version but does not include the executable hash or commit. The runner measures its own resources. Long-running WPF memory use and high client counts remain unverified.
 
 Same-port restarts still release the old socket before rebinding. If another process claims it in that interval, the listener can stay offline. The development package remains unsigned and lacks authentication and TLS.
 
