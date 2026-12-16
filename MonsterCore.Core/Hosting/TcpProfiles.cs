@@ -12,6 +12,7 @@ public sealed class TcpProfile(SettingsStore store, ServerManager server, ILogge
     public SettingsStore Store { get; } = store;
     public ServerManager Server { get; } = server;
     public ServiceRecovery Recovery { get; } = new();
+    public ServerSettings? SessionSettings => Server.ActiveSettings ?? Recovery.PendingSettings;
     public bool PendingNetwork { get; internal set; }
     public string? StartError { get; internal set; }
 }
@@ -121,7 +122,7 @@ public sealed class TcpProfiles
 
     public SettingsStore Draft()
     {
-        var used = _profiles.SelectMany(p => new[] { p.Store.Current.Port, p.Server.ActiveSettings?.Port ?? 0 }).ToHashSet();
+        var used = _profiles.SelectMany(p => new[] { p.Store.Current.Port, p.SessionSettings?.Port ?? 0 }).ToHashSet();
         int port = Enumerable.Range(42001, 65535 - 42000).Concat(Enumerable.Range(1024, 42001 - 1024))
             .FirstOrDefault(candidate => !used.Contains(candidate), 42001);
         int n = 2;
@@ -141,7 +142,7 @@ public sealed class TcpProfiles
             var saved = p.Store.Current;
             if (saved.Name.Equals(settings.Name, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Choose a unique service name.");
-            if (Conflicts(saved, settings) || p.Server.ActiveSettings is { } active && Conflicts(active, settings))
+            if (Conflicts(saved, settings) || p.SessionSettings is { } session && Conflicts(session, settings))
                 throw new InvalidDataException($"Port {settings.Port} overlaps with {saved.Name}. Choose another port or address.");
         }
     }
@@ -197,10 +198,18 @@ public sealed class TcpProfiles
         return profile;
     }
 
+    // A session may predate a rename. Keep only its network overrides.
+    private static ServerSettings ResumeSettings(TcpProfile profile, ServerSettings session) =>
+        profile.Store.Current with
+        {
+            Address = session.Address, Port = session.Port,
+            MaxClients = session.MaxClients, IdleSeconds = session.IdleSeconds
+        };
+
     public async Task RestartAsync(TcpProfile profile)
     {
-        var settings = profile.PendingNetwork ? profile.Store.Current : profile.Server.ActiveSettings
-            ?? throw new InvalidOperationException("Service is stopped.");
+        var active = profile.Server.ActiveSettings ?? throw new InvalidOperationException("Service is stopped.");
+        var settings = profile.PendingNetwork ? profile.Store.Current : ResumeSettings(profile, active);
         try
         {
             Validate(settings, profile);
@@ -250,6 +259,7 @@ public sealed class TcpProfiles
     private static void CancelRecovery(TcpProfile profile)
     {
         if (profile.Recovery.Waiting) profile.Logger.LogInformation("Pending recovery cancelled");
+        if (profile.Recovery.Waiting || profile.Recovery.Exhausted) profile.StartError = null;
         profile.Recovery.Reset();
     }
 
@@ -273,7 +283,7 @@ public sealed class TcpProfiles
                 continue;
             }
             if (!recovery.Due(_clock, profile)) continue;
-            var settings = recovery.TakeRetry();
+            var settings = ResumeSettings(profile, recovery.TakeRetry());
             profile.Logger.LogInformation("Starting recovery attempt {Attempt}", recovery.AttemptsUsed);
             try
             {

@@ -9,6 +9,7 @@ public sealed class ServiceRecovery
     private long _since;
     private bool _monitoring;
     private ServerSettings? _retry;
+    internal ServerSettings? PendingSettings => _retry;
     public bool Waiting => _retry != null;
     public int AttemptsUsed { get; private set; }
     public bool Exhausted { get; private set; }

@@ -112,7 +112,7 @@ public partial class MainWindow : Window
         UpdateTitle();
         Subtitle.Text = $"{(s.Description.Length == 0 ? "Local server management" : s.Description)}";
         Subtitle.ToolTip = Subtitle.Text;
-        if (syncNetwork) SyncNetworkFields(_serverManager.ActiveSettings ?? s);
+        if (syncNetwork) SyncNetworkFields(_selected.SessionSettings ?? s);
     }
 
     private void ApplyAppSettings()
@@ -647,7 +647,7 @@ public partial class MainWindow : Window
         StopAllButton.IsEnabled = online > 0 || _profiles.All.Any(p => p.Recovery.Waiting);
         RestartAllButton.IsEnabled = online > 0;
         ServiceName.Text = _store.Current.Name;
-        var active = _serverManager.ActiveSettings;
+        var active = _selected.SessionSettings;
         bool running = _serverManager.IsRunning;
         var recovery = _selected.Recovery;
         RemoveButton.IsEnabled = !running && !recovery.Waiting && _selected != _profiles.Primary && StartStopButton.IsEnabled;
@@ -763,7 +763,7 @@ public partial class MainWindow : Window
         public TcpProfile Profile => profile;
         public string Name => profile.Store.Current.Name;
         public string Endpoint => $"{Settings.Address}:{Settings.Port}";
-        private ServerSettings Settings => profile.Server.ActiveSettings ?? profile.Store.Current;
+        private ServerSettings Settings => profile.SessionSettings ?? profile.Store.Current;
         public string Clients => profile.Server.ConnectionCount == 1 ? "1 client" : $"{profile.Server.ConnectionCount} clients";
         public string State => ServiceStatus(profile);
         public Brush Tint => ServiceTint(profile);

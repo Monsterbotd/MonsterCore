@@ -4,6 +4,8 @@
 
 ### 1.2.0 development
 
+- Restart and recovery use the current service name while retaining session network settings. Reusing a former name no longer blocks either operation.
+- While a retry is pending, MonsterCore keeps other services from using its temporary endpoint. Cancelling recovery clears the related dashboard failure.
 - Optional per-service TCP recovery retries failed starts and listener failures with a configurable delay and retry limit. Services shows the countdown and allows cancellation. Logs record attempts and outcomes.
 - **Services → Configure** opens General, Network and Live vs saved pages for the selected TCP service. Copy active listener values into a draft without restarting.
 - Sidebar **Settings** now controls application and logging preferences. Each editor imports only its own fields from a backup.

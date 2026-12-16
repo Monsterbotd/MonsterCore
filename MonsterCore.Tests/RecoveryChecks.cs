@@ -85,16 +85,35 @@ internal static class RecoveryChecks
             await FailedStart();
             profiles.SaveService(profile, store.Current with { Recovery = null });
             check(!recovery.Waiting, "Disabling recovery cancels a scheduled restart");
+            await Tick(10);
+            check(profile.StartError == null && profiles.Dashboard().FailedStarts == 0 && !profile.Server.IsRunning,
+                "Disabling a pending retry clears the service and dashboard failure");
             profiles.SaveService(profile, store.Current with { Recovery = policy });
             await FailedStart();
+            var originalName = store.Current.Name;
+            profiles.SaveService(profile, store.Current with { Name = "Renamed during retry" });
+            var draft = profiles.Draft();
+            var other = profiles.Save(draft, draft.Current with { Name = originalName });
             busy.Stop();
             await Tick(4);
             check(profile.Server.IsRunning && profile.StartError == null && log.Contains("Recovery succeeded"),
                 "Releasing the port permits automatic recovery");
+            check(profile.Server.ActiveSettings?.Name == store.Current.Name && !other.Server.IsRunning,
+                "Recovery uses the current name after another service takes the old name");
+            profiles.Remove(other);
             await Tick(299);
             check(recovery.AttemptsUsed == 1, "Short-lived successes do not reset the retry limit");
             await Tick(1);
             check(recovery.AttemptsUsed == 0, "Five healthy minutes restore the retry budget");
+
+            var previousName = store.Current.Name;
+            profiles.SaveService(profile, store.Current with { Name = "Renamed while running" });
+            draft = profiles.Draft();
+            other = profiles.Save(draft, draft.Current with { Name = previousName });
+            await profiles.RestartAsync(profile);
+            check(profile.Server.ActiveSettings?.Name == store.Current.Name && !other.Server.IsRunning,
+                "Manual restart uses the renamed service even after its previous name is reused");
+            profiles.Remove(other);
 
             async Task FailListener()
             {
@@ -126,6 +145,29 @@ internal static class RecoveryChecks
             await profiles.StopAsync(profile);
             await Tick(30);
             check(!profile.Server.IsRunning && !recovery.Waiting, "Intentional shutdown stays offline");
+
+            // Use the wizard's next port without binding a fixed port on the test machine.
+            draft = profiles.Draft();
+            var session = store.Current with { Address = "192.0.2.199", Port = draft.Current.Port };
+            try { await profiles.StartAsync(profile, session); }
+            catch (InvalidOperationException) when (recovery.Waiting) { }
+            check(recovery.Waiting && profiles.Draft().Current.Port != session.Port,
+                "The wizard skips a temporary port reserved by a pending retry");
+            foreach (var address in new[] { session.Address, "0.0.0.0" })
+            {
+                try
+                {
+                    profiles.Save(draft, draft.Current with { Address = address });
+                    throw new Exception("Overlapping recovery endpoint saved");
+                }
+                catch (InvalidDataException) { }
+            }
+            check(!File.Exists(draft.FilePath) && recovery.Waiting,
+                "Pending retry blocks same-address and wildcard saves without writing a profile");
+            profiles.ValidateNew(draft.Current);
+            await profiles.StopAsync(profile);
+            other = profiles.Save(draft, draft.Current with { Address = "0.0.0.0" });
+            check(other.Store.Current.Port == session.Port, "Cancelling recovery releases the temporary port");
         }
         finally
         {
