@@ -42,8 +42,8 @@ discards the draft. **Create** saves and selects the stopped service. Click
 
 Selecting a row switches Overview and the Performance traffic chart to that server.
 CPU and memory describe the whole application. Logs include the server name.
-Use **Configure** to save changes for the selected server. **Settings** in the
-sidebar controls the primary server, logging and application preferences.
+Use **Configure** to edit the selected TCP server, including the primary server.
+The sidebar **Settings** button controls application and logging preferences.
 
 **Start All** starts stopped servers using their Overview session settings or
 saved defaults. **Restart All** restarts only running servers and applies
@@ -146,22 +146,37 @@ minutes. Hover over a graph to inspect a sample. The graphs sample about once
 a second while the app is open and history stays in memory across listener
 restarts. Received and sent totals belong to the current server run.
 Clients lists active sessions. Logs includes search, filtering and export.
-The sidebar Settings button opens the saved profile.
 
 ## Settings
 
-Open Settings in the main window. Save writes the profile to
-%LOCALAPPDATA%\MonsterCore\settings.json. Changes to the main window's port,
-limit, idle timeout and Debug checkbox are temporary. Editing a name or
-description preserves temporary network settings. While the server is running, network
-changes take effect on the next stop/start. Import and Defaults update the
-draft only. Export copies the current draft to a JSON file.
+### Services → Configure
+
+Select a TCP service and choose **Configure**. The editor identifies the primary
+server and shows whether the selected service is running. **Reset edits** restores
+the saved values. **Import** reads only TCP fields from a profile or backup.
+Review the address and automatic startup before saving.
 
 - General sets the display name, description and optional listener startup
   when the app opens. It does not register MonsterCore to run at Windows login.
 - Network selects all IPv4 interfaces, this PC only (127.0.0.1), or an exact
   local adapter address. If that address changes, select its new IP before
   starting. The server stays offline when a requested IP is unavailable.
+- **Live vs saved** compares the running listener with its saved defaults.
+  **Copy live values to Network** fills the draft. Choose **Save** to keep them.
+
+Saving new network defaults leaves connected clients online until restart.
+Overview changes to the port, limit and idle timeout are temporary. Editing
+the name or description preserves those temporary settings.
+
+### Sidebar Settings
+
+Application preferences and the primary TCP profile still share
+`%LOCALAPPDATA%\MonsterCore\settings.json`. **Export backup** includes the
+current preferences draft and saved primary TCP profile. Additional profiles
+are separate. **Import** and **Defaults** here affect only application and
+logging preferences after Save. To restore the primary TCP fields too, import
+the same backup under **Services → Configure** for the primary server.
+
 - Logging controls the minimum severity, Debug override, log folder and
   retention. Review these before saving imported settings. Older dated
   MonsterCore logs in that folder are eligible for cleanup on the next write.

@@ -368,7 +368,19 @@ try
     Check(meter.Sample(both.Totals, 2) == (15.5, welcomeBytes), "Combined rates use actual elapsed time");
     try { profiles.Remove(second); throw new Exception("Removed running service"); }
     catch (InvalidOperationException) { Check(File.Exists(draft.FilePath), "Running profile cannot be removed"); }
-    profiles.Save(draft, draft.Current with { Name = "Second listener", MaxClients = 3 });
+    var primaryBeforeEdit = primary.Current;
+    profiles.SaveService(second, draft.Current with { Name = "Second listener", MaxClients = 3, RetentionDays = 91 });
+    Check(primary.Current == primaryBeforeEdit && draft.Current.RetentionDays != 91 &&
+        SettingsStore.Read(draft.FilePath) == draft.Current, "Secondary TCP editor saves only its own service fields");
+    var secondBeforePreferences = draft.Current;
+    profiles.SavePreferences(draft.Current with { RetentionDays = 23, MinimizeToTray = true });
+    Check(primary.Current == (primaryBeforeEdit with { RetentionDays = 23, MinimizeToTray = true }) &&
+        SettingsStore.Read(primary.FilePath) == primary.Current && second.PendingNetwork &&
+        draft.Current == secondBeforePreferences, "Preference imports preserve primary TCP settings and pending changes");
+    var beforePrimaryEdit = primary.Current;
+    profiles.SaveService(first, primary.Current with { Description = "Updated", RetentionDays = 32, MinimizeToTray = false });
+    Check(primary.Current == (beforePrimaryEdit with { Description = "Updated" }) &&
+        !first.PendingNetwork && first.Server.ConnectionCount == 1, "Primary service edits preserve preferences and live connections");
     Check(profiles.Clients(search: " SECOND LISTENER ").Single().Key == secondRow.Key,
         "Renaming a server preserves its client row identity");
     Check(second.PendingNetwork && second.Server.ActiveSettings?.MaxClients == 1, "Saved changes wait for restart");
@@ -467,6 +479,8 @@ try
         "Clearing the view preserves file logs");
     var beforeRemoval = profiles.Dashboard();
     profiles.Remove(second);
+    try { profiles.SaveService(second, draft.Current); throw new Exception("Removed service saved"); }
+    catch (InvalidOperationException) { Check(!File.Exists(draft.FilePath), "A stale editor cannot recreate a removed service"); }
     Check(profiles.Dashboard() is { Servers: 1, Running: 0, Clients: 0, Capacity: 0 } &&
         profiles.Dashboard().Totals == beforeRemoval.Totals && beforeRemoval.Totals.Accepted == 4,
         "Removing a profile preserves app-session totals");

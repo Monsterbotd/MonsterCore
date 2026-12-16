@@ -59,7 +59,6 @@ public partial class MainWindow : Window
         UpdateDashboardLayout();
         Loaded += OnFirstLoad;
 
-
         _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _uiTimer.Tick += (_, _) => RefreshStatus();
         _uiTimer.Start();
@@ -127,8 +126,15 @@ public partial class MainWindow : Window
         else if (AppSettings.StartMinimized) WindowState = WindowState.Minimized;
     }
 
-    private void SettingsClick(object sender, RoutedEventArgs e) => EditService(_profiles.Primary);
-    private void ConfigureService(object sender, RoutedEventArgs e) => EditService(_selected);
+    private void SettingsClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SettingsWindow(_profiles) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        ApplyAppSettings();
+        _logger.LogInformation("Saved application and logging preferences");
+        RefreshStatus();
+    }
+
     private void AddService(object sender, RoutedEventArgs e)
     {
         var wizard = new ServiceWizard(_catalog, _profiles) { Owner = this };
@@ -142,16 +148,16 @@ public partial class MainWindow : Window
         RefreshStatus();
     }
 
-    private void EditService(TcpProfile profile)
+    private void ConfigureService(object sender, RoutedEventArgs e)
     {
+        var profile = _selected;
         var previous = profile.Store.Current;
-        var dialog = new SettingsWindow(_profiles, profile.Store, profile.Server.IsRunning) { Owner = this };
-        if (dialog.ShowDialog() != true || dialog.Saved is not { } saved) return;
-        bool networkChanged = !previous.HasSameNetwork(saved.Store.Current);
-        if (networkChanged) _sessionFields.Remove(saved);
-        if (saved == _profiles.Primary) ApplyAppSettings();
-        if (saved == _selected) ApplySettings(networkChanged);
-        saved.Logger.LogInformation("Saved settings for {Server}", saved.Store.Current.Name);
+        var dialog = new TcpConfigurationWindow(_profiles, profile) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        bool networkChanged = !previous.HasSameNetwork(profile.Store.Current);
+        if (networkChanged) _sessionFields.Remove(profile);
+        ApplySettings(networkChanged);
+        profile.Logger.LogInformation("Saved settings for {Server}", profile.Store.Current.Name);
         UpdateServerFilter();
         RefreshStatus();
     }

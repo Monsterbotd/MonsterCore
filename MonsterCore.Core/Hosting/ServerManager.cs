@@ -91,7 +91,7 @@ public sealed class ServerManager : IManagedService<ServerSettings>
     {
         settings.Validate();
         if (!GetBindings().Any(x => x.Address == settings.Address))
-            throw new InvalidOperationException($"Saved IP {settings.Address} is unavailable. Select another address in Settings > Network.");
+            throw new InvalidOperationException($"Saved IP {settings.Address} is unavailable. Select another address in Services > Configure > Network.");
     }
 
     public Task StartAsync(ServerSettings settings)

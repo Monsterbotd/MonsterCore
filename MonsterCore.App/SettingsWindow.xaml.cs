@@ -11,32 +11,20 @@ public partial class SettingsWindow : Window
     private readonly SettingsStore _store;
 
     private readonly TcpProfiles _profiles;
-    public TcpProfile? Saved { get; private set; }
 
-    public SettingsWindow(TcpProfiles profiles, SettingsStore store, bool online)
+    public SettingsWindow(TcpProfiles profiles)
     {
         InitializeComponent();
-        _store = store;
+        _store = profiles.Primary.Store;
         _profiles = profiles;
         Minimum.ItemsSource = Enum.GetValues<LogLevel>().Where(x => x != LogLevel.None);
-        Hint.Text = online ? "Network changes take effect after you stop and restart the server."
-            : "Save sets your defaults. Import and Defaults only change this draft until you save.";
-        Location.Text = store.FilePath;
-        if (store != profiles.Primary.Store)
-        {
-            AppTab.Visibility = LoggingTab.Visibility = ProfileTools.Visibility = Visibility.Collapsed;
-            Title = DialogHeading.Text = "Configure TCP server";
-            if (!online) Hint.Text = "Save changes to this TCP server. Logging and app settings are shared.";
-        }
-        Populate(store.Current);
+        Hint.Text = "Logging and application preferences apply to all services. To edit a TCP server, open Services and choose Configure.";
+        Location.Text = _store.FilePath;
+        Populate(_store.Current);
     }
 
     private void Populate(ServerSettings s)
     {
-        ServerName.Text = s.Name;
-        Description.Text = s.Description;
-        AutoStart.IsChecked = s.AutoStart;
-        Network.Populate(s);
         Minimum.SelectedItem = s.MinimumLevel;
         Retention.Text = s.RetentionDays.ToString();
         Folder.Text = s.LogFolder;
@@ -50,15 +38,13 @@ public partial class SettingsWindow : Window
     {
         if (!int.TryParse(Retention.Text, out int days))
             throw new InvalidDataException("Use a whole number for log retention.");
-        var s = Network.Apply(new ServerSettings
+        var s = _store.Current with
         {
-            Name = ServerName.Text.Trim(), Description = Description.Text.Trim(),
-            AutoStart = AutoStart.IsChecked == true,
             MinimumLevel = (LogLevel)Minimum.SelectedItem,
             RetentionDays = days, LogFolder = Folder.Text.Trim(), DebugMode = Debug.IsChecked == true,
             MinimizeToTray = Tray.IsChecked == true, StartMinimized = Minimized.IsChecked == true,
             ConfirmExit = Confirm.IsChecked == true
-        });
+        };
         s.Validate();
         return s;
     }
@@ -72,8 +58,8 @@ public partial class SettingsWindow : Window
     private void SaveClick(object sender, RoutedEventArgs e) => Run(() =>
     {
         var settings = Draft();
-        if (_store == _profiles.Primary.Store) Directory.CreateDirectory(settings.LogFolder);
-        Saved = _profiles.Save(_store, settings);
+        Directory.CreateDirectory(settings.LogFolder);
+        _profiles.SavePreferences(settings);
         DialogResult = true;
     });
 
@@ -83,7 +69,7 @@ public partial class SettingsWindow : Window
         if (picker.ShowDialog(this) != true) return;
         var imported = SettingsStore.Read(picker.FileName);
         Populate(imported);
-        Hint.Text = $"Review before saving. Listen on {imported.Address}:{imported.Port}, auto-start {(imported.AutoStart ? "on" : "off")}. Check the log folder and retention.";
+        Hint.Text = "Imported app and logging preferences only. Review the log folder and retention before saving. Service settings are unchanged.";
     });
 
     private void ExportClick(object sender, RoutedEventArgs e) => Run(() =>
@@ -100,5 +86,9 @@ public partial class SettingsWindow : Window
         if (picker.ShowDialog(this) == true) Folder.Text = picker.FolderName;
     }
 
-    private void DefaultsClick(object sender, RoutedEventArgs e) => Populate(new());
+    private void DefaultsClick(object sender, RoutedEventArgs e)
+    {
+        Populate(new());
+        Hint.Text = "Default app and logging preferences will apply when you save. Service settings are unchanged.";
+    }
 }

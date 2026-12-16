@@ -155,6 +155,23 @@ public sealed class TcpProfiles
         SettingsStore.Write(destination, settings);
     }
 
+    // The primary file still contains both sections for compatibility with 1.1.
+    // Each editor can only replace its own section, including on import.
+    private static ServerSettings WithTcpSettings(ServerSettings target, ServerSettings source) => target with
+    {
+        Name = source.Name, Description = source.Description, AutoStart = source.AutoStart,
+        Address = source.Address, Port = source.Port, MaxClients = source.MaxClients, IdleSeconds = source.IdleSeconds
+    };
+
+    public void SavePreferences(ServerSettings preferences) =>
+        Primary.Store.Save(WithTcpSettings(preferences, Primary.Store.Current));
+
+    public void SaveService(TcpProfile profile, ServerSettings settings)
+    {
+        if (!_profiles.Contains(profile)) throw new InvalidOperationException("This service was removed.");
+        Save(profile.Store, WithTcpSettings(profile.Store.Current, settings));
+    }
+
     public TcpProfile Save(SettingsStore store, ServerSettings settings)
     {
         var match = _profiles.SingleOrDefault(p => p.Store == store);

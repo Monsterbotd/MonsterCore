@@ -44,7 +44,7 @@
   <Border Width="218" DockPanel.Dock="Left" Background="#101929" BorderBrush="#253348" BorderThickness="0,0,1,0" Padding="14,22">
    <DockPanel>
     <StackPanel DockPanel.Dock="Bottom">
-     <Button x:Name="SettingsButton" Content="Settings" Click="SettingsClick" ToolTip="Application, logging and primary server settings" HorizontalAlignment="Stretch" Margin="0,0,0,14"/>
+     <Button x:Name="SettingsButton" Content="Settings" Click="SettingsClick" ToolTip="Application and logging preferences" HorizontalAlignment="Stretch" Margin="0,0,0,14"/>
      <TextBlock x:Name="VersionText" HorizontalAlignment="Center" Style="{StaticResource Caption}"/>
     </StackPanel>
     <StackPanel>
@@ -143,7 +143,7 @@
        <StackPanel Orientation="Horizontal">
         <Button x:Name="ServiceToggle" Click="StartStopButton_Click" Width="100" Background="#53E4C2" Foreground="#0D1922"/>
         <Button x:Name="RestartButton" Click="RestartClick" Content="Restart" Margin="10,0" ToolTip="Disconnect clients and restart the TCP listener"/>
-        <Button Content="Configure" Click="ConfigureService" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
+        <Button Content="Configure" ToolTip="Edit the selected TCP service" Click="ConfigureService" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
         <Button x:Name="RemoveButton" Content="Remove" Foreground="#FFABA1" Click="RemoveService" ToolTip="Only stopped, additional servers can be removed."/>
        </StackPanel>
       </StackPanel>
