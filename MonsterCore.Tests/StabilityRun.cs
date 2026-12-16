@@ -7,9 +7,28 @@ using MonsterCore.Networking.Tcp;
 
 internal static class StabilityRun
 {
+    internal static long SampleManagedBytes()
+    {
+        // Only the diagnostic runner forces collections. Both counters must
+        // describe the same completed GC, even with socket callbacks running.
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
+        var snapshot = GC.GetGCMemoryInfo(GCKind.FullBlocking);
+        if (snapshot.Index == 0)
+            throw new InvalidDataException("Missing full GC snapshot");
+        return OccupiedBytes(snapshot.HeapSizeBytes, snapshot.FragmentedBytes);
+    }
+
+    internal static long OccupiedBytes(long heap, long fragmented)
+    {
+        if (fragmented < 0 || fragmented > heap)
+            throw new InvalidDataException($"Invalid GC snapshot: heap={heap}, fragmented={fragmented}");
+        return heap - fragmented;
+    }
+
     public static async Task RunAsync(int minutes)
     {
         if (minutes is < 1 or > 1440) throw new ArgumentOutOfRangeException(nameof(minutes));
+        Console.WriteLine($"MonsterCore {typeof(TcpServer).Assembly.GetName().Version!.ToString(3)} | managed = occupied managed heap after a full collection");
         var logger = NullLogger<TcpServer>.Instance;
         var greeting = Encoding.UTF8.GetBytes($"MONSTERCORE/{typeof(TcpServer).Assembly.GetName().Version!.ToString(3)}\n");
         using var reservation = new TcpListener(IPAddress.Loopback, 0);
@@ -31,7 +50,7 @@ internal static class StabilityRun
 
         void Report(string phase)
         {
-            var heap = GC.GetTotalMemory(true);
+            var heap = SampleManagedBytes();
             process.Refresh();
             Console.WriteLine($"{phase} {timer.Elapsed:hh\\:mm\\:ss} cycles={cycle} managed={heap / 1048576d:F2} MiB working={process.WorkingSet64 / 1048576d:F1} MiB handles={process.HandleCount} simulated={pool.Count} TCP={server.ConnectionCount}");
         }
@@ -108,7 +127,8 @@ internal static class StabilityRun
             await server.StopAsync().WaitAsync(TimeSpan.FromSeconds(5));
         }
         Report("FINAL");
-        Console.WriteLine($"PASS  {pool.Statistics.Total} simulated sessions, {expectedBytes} live TCP bytes, 100 listener restarts and clean drain.");
+        Console.WriteLine($"PASS  {pool.Statistics.Total} simulated sessions, 100 listener restarts and clean drain.");
+        Console.WriteLine(expectedBytes > 0 ? $"PASS  {expectedBytes} live TCP bytes" : "INCOMPLETE  Live TCP test skipped.");
         Console.WriteLine("Review memory and handle samples for growth. A short run cannot rule out long-term leaks.");
     }
 

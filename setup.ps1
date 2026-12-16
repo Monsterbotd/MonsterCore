@@ -1,29 +1,19 @@
 $ErrorActionPreference = "Stop"
+Push-Location $PSScriptRoot
+try {
+    if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
+        throw ".NET SDK was not found. Install the .NET 10 SDK, then rerun this script."
+    }
+    if (-not (Test-Path -LiteralPath ".\MonsterCore.sln")) {
+        throw "MonsterCore.sln is missing. Restore the complete source project."
+    }
 
-Write-Host "MonsterCore setup" -ForegroundColor Cyan
-
-if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
-    throw ".NET SDK was not found. Install the .NET 10 SDK, then rerun this script."
+    Write-Host "Building MonsterCore..." -ForegroundColor Cyan
+    # Build restores packages automatically. Windows PowerShell does not
+    # throw on a failing native command just because ErrorActionPreference is Stop.
+    dotnet build .\MonsterCore.sln @args
+    if ($LASTEXITCODE -ne 0) { throw "MonsterCore build failed (exit $LASTEXITCODE)." }
+    Write-Host "Setup complete." -ForegroundColor Green
+    Write-Host "Run from the solution folder: dotnet run --project .\MonsterCore.App"
 }
-
-$version = dotnet --version
-Write-Host "Found .NET SDK: $version"
-
-if (-not (Test-Path ".\MonsterCore.sln")) {
-    dotnet new sln -n MonsterCore --format sln
-    dotnet sln .\MonsterCore.sln add .\MonsterCore.Shared\MonsterCore.Shared.csproj
-    dotnet sln .\MonsterCore.sln add .\MonsterCore.Networking\MonsterCore.Networking.csproj
-    dotnet sln .\MonsterCore.sln add .\MonsterCore.Core\MonsterCore.Core.csproj
-    dotnet sln .\MonsterCore.sln add .\MonsterCore.TestClient\MonsterCore.TestClient.csproj
-    dotnet sln .\MonsterCore.sln add .\MonsterCore.Tests\MonsterCore.Tests.csproj
-    dotnet sln .\MonsterCore.sln add .\MonsterCore.App\MonsterCore.App.csproj
-}
-
-Write-Host "Restoring packages..." -ForegroundColor Cyan
-dotnet restore .\MonsterCore.sln
-
-Write-Host "Building..." -ForegroundColor Cyan
-dotnet build .\MonsterCore.sln
-
-Write-Host "Setup complete." -ForegroundColor Green
-Write-Host "Run: dotnet run --project .\MonsterCore.App\MonsterCore.App.csproj"
+finally { Pop-Location }

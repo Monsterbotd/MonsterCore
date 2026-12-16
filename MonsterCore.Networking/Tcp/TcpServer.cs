@@ -80,12 +80,15 @@ public sealed class TcpServer(ILogger<TcpServer> logger) : IAsyncDisposable
             try { await _acceptLoop!.ConfigureAwait(false); }
             finally
             {
-                await _pool!.DrainAsync().ConfigureAwait(false);
-                _stop.Dispose();
-                _stop = null;
-                _listener = null;
-                _acceptLoop = null;
-                StartedAt = null;
+                try { await _pool!.DrainAsync().ConfigureAwait(false); }
+                finally
+                {
+                    _stop.Dispose();
+                    _stop = null;
+                    _listener = null;
+                    _acceptLoop = null;
+                    StartedAt = null;
+                }
             }
             logger.LogInformation("TCP server stopped.");
         }

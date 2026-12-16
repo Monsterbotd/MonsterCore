@@ -24,6 +24,22 @@ static void Check(bool ok, string name)
     Console.WriteLine($"PASS  {name}");
 }
 
+Check(StabilityRun.OccupiedBytes(6L << 30, 1L << 30) == 5L << 30, "64-bit managed memory calculation");
+foreach (var (heap, fragmented) in new[] { (-1, 0), (100, -1), (100, 101) })
+{
+    try { StabilityRun.OccupiedBytes(heap, fragmented); throw new Exception("Invalid memory accepted"); }
+    catch (InvalidDataException) { }
+}
+Check(true, "Impossible memory samples fail the test");
+var retained = new byte[2 * 1024 * 1024];
+for (int i = 0; i < 64; i++)
+{
+    var bytes = StabilityRun.SampleManagedBytes();
+    if (bytes < retained.Length) throw new Exception($"Managed memory undercount: {bytes}");
+}
+GC.KeepAlive(retained);
+Check(true, "64 full-GC samples include retained 2 MiB buffer");
+
 static async Task WaitUntil(Func<bool> predicate)
 {
     using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -132,6 +148,13 @@ await drain.WaitAsync(TimeSpan.FromSeconds(5));
 Check(pool.Count == 0 && log.Count("(server shutdown)") == 9 && clients.All(c => !c.CanWrite),
     "Drain closes all remaining streams and records reasons");
 
+var notifications = new ClientPool(log, 1, TimeSpan.Zero);
+notifications.Disconnected += _ => throw new InvalidOperationException("Test subscriber failure");
+notifications.Admit(new TestStream(), "notification");
+await WaitUntil(() => notifications.Statistics.Received == 57);
+await notifications.DrainAsync().WaitAsync(TimeSpan.FromSeconds(5));
+Check(notifications.Count == 0 && log.Contains("Disconnect notification failed"), "Failed subscriber cannot interrupt shutdown");
+
 var timed = new ClientPool(log, 1, TimeSpan.FromMilliseconds(120));
 timed.Admit(new TestStream(), "idle");
 await WaitUntil(() => log.Contains("(idle timeout)"));
@@ -170,6 +193,16 @@ try
     })).WaitAsync(TimeSpan.FromSeconds(5));
     await WaitUntil(() => server.Statistics.Sent == 10 * welcomeBytes);
     Check(server.ConnectionCount == 10, "Ten simultaneous TCP clients");
+    long received = server.Statistics.Received;
+    var packet = new byte[256];
+    for (int i = 0; i < 60; i++)
+    {
+        await socket.WriteAsync(packet);
+        received += packet.Length;
+        await WaitUntil(() => server.Statistics.Received == received);
+        if (StabilityRun.SampleManagedBytes() <= 0) throw new InvalidDataException("Empty live heap");
+    }
+    Check(server.ConnectionCount == 10, "60 managed memory samples during live TCP traffic");
     await server.StopAsync().WaitAsync(TimeSpan.FromSeconds(5));
 }
 finally

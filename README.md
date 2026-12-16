@@ -1,4 +1,4 @@
-# MonsterCore v0.0.8
+# MonsterCore v0.0.9
 
 Windows server-hosting foundation built with C#, WPF, .NET 10, the .NET Generic Host, and an asynchronous TCP listener.
 
@@ -46,8 +46,10 @@ No running server is needed. The test binds an ephemeral loopback port.
   data and close per cycle. Counts, byte totals and shutdown are checked.
 - When loopback is allowed, four TCP clients send data. One reconnects
   every ten cycles. A SKIP line identifies missing live TCP coverage.
-- The runner samples its own managed memory after collection, process working
-  set and handle count every 30 seconds, then tests 100 listener restarts.
+- The runner samples its own occupied managed heap, process working set and
+  handle count every 30 seconds, then tests 100 listener restarts. Managed
+  bytes are heap size minus fragmentation from the same completed full GC.
+  Invalid samples fail the run. Packaging requires the live TCP checks.
   These samples describe the runner, not the desktop dashboard. Inspect
   trends after warmup. A passing result alone cannot exclude a slow leak.
 
@@ -142,7 +144,7 @@ Launch MonsterCore.App and click Start Server. In a separate terminal run
 `dotnet run --project MonsterCore.TestClient`. Connect to 127.0.0.1 on port 42000.
 Choose 1 to 10 clients on loopback, or one client for another IP. The client
 shows combined session totals and individual connection events. Each connection
-receives MONSTERCORE/0.0.8 plus LF (18 bytes). Send to all writes UTF-8 plus LF
+receives MONSTERCORE/0.0.9 plus LF (18 bytes). Send to all writes UTF-8 plus LF
 to every active connection. Check Received on the server after a second.
 The server counts incoming data without echoing or saving it. Disconnect Selected
 on the server closes one client. Disconnect on the test client closes all.
@@ -174,7 +176,7 @@ $reader.ReadLine()
 Expected response:
 
 ```text
-MONSTERCORE/0.0.8
+MONSTERCORE/0.0.9
 ```
 
 Keep `$client` open and the UI should show one active connection. Close it with:

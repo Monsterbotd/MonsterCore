@@ -17,12 +17,13 @@ public sealed class DiagnosticLog : ILoggerProvider
     private readonly Channel<LogEntry> _pending = Channel.CreateBounded<LogEntry>(4096);
     private readonly Task _writer;
     private volatile string? _error;
+    private volatile string? _cleanupWarning;
     private int _dropped;
     private long _revision;
     public volatile bool DebugMode;
     private volatile ServerSettings _settings;
     public string Folder => _settings.LogFolder;
-    public string Status => _error ?? (_dropped > 0 ? $"File logging skipped {_dropped} entries." : "");
+    public string Status => _error ?? (_dropped > 0 ? $"File logging skipped {_dropped} entries." : _cleanupWarning ?? "");
     public long Revision => Interlocked.Read(ref _revision);
 
     public DiagnosticLog(SettingsStore store)
@@ -107,12 +108,27 @@ public sealed class DiagnosticLog : ILoggerProvider
                 var cleanup = (today, folder, settings.RetentionDays);
                 if (lastCleanup != cleanup)
                 {
-                    foreach (var file in Directory.EnumerateFiles(folder, "MonsterCore-????-??-??.log"))
+                    // A locked old file must not discard today's pending entries.
+                    _cleanupWarning = null;
+                    try
                     {
-                        var date = Path.GetFileNameWithoutExtension(file)["MonsterCore-".Length..];
-                        if (DateTime.TryParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
-                            System.Globalization.DateTimeStyles.None, out var day) && day < today.AddDays(-settings.RetentionDays))
-                            File.Delete(file);
+                        foreach (var file in Directory.EnumerateFiles(folder, "MonsterCore-????-??-??.log"))
+                        {
+                            var date = Path.GetFileNameWithoutExtension(file)["MonsterCore-".Length..];
+                            if (DateTime.TryParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                                System.Globalization.DateTimeStyles.None, out var day) && day < today.AddDays(-settings.RetentionDays))
+                            {
+                                try { File.Delete(file); }
+                                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                                {
+                                    _cleanupWarning = $"Log cleanup incomplete: {ex.Message}";
+                                }
+                            }
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        _cleanupWarning = $"Log cleanup unavailable: {ex.Message}";
                     }
                     lastCleanup = cleanup;
                 }

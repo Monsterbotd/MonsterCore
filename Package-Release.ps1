@@ -24,8 +24,9 @@ foreach ($part in 'App','TestClient','Tests') {
     $exe = if ($part -eq 'App') { 'MonsterCore.exe' } else { "$project.exe" }
     Copy-Item -LiteralPath (Join-Path $folder "$project.exe") -Destination (Join-Path $stage $exe)
 }
-& (Join-Path $stage 'MonsterCore.Tests.exe')
+& (Join-Path $stage 'MonsterCore.Tests.exe') | Tee-Object -Variable checks
 if ($LASTEXITCODE -ne 0) { throw 'Packaged tests failed' }
+if ($checks -match '^SKIP') { throw 'Incomplete test coverage. Run packaging with local TCP connections enabled.' }
 Copy-Item (Join-Path $PSScriptRoot 'Packaging\*') -Destination $stage
 $manifest = Get-ChildItem -LiteralPath $stage -File | Sort-Object Name | ForEach-Object {
     (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash + '  ' + $_.Name

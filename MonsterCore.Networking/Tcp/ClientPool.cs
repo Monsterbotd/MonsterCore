@@ -130,7 +130,8 @@ internal sealed class ClientPool(ILogger logger, int limit, TimeSpan idle)
             stream.Dispose();
             logger.LogInformation("Client {Id} disconnected ({Reason}). Received {Rx} B, sent {Tx} B",
                 id, reason, info.BytesReceived, info.BytesSent);
-            Disconnected?.Invoke(info);
+            try { Disconnected?.Invoke(info); }
+            catch (Exception ex) { logger.LogError(ex, "Disconnect notification failed for {Id}", id); }
         }
     }
 

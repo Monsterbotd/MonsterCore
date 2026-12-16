@@ -37,18 +37,25 @@ public partial class App : Application
         window.Show();
     }
 
-    protected override async void OnExit(ExitEventArgs e)
+    protected override void OnExit(ExitEventArgs e)
     {
-        if (_host is not null)
+        // WPF cannot await OnExit. Finish host shutdown and flush the log
+        // before the dispatcher exits, without requiring UI continuations.
+        try
         {
-            ServerManager? serverManager = _host.Services.GetService<ServerManager>();
-            if (serverManager is not null)
-                await serverManager.StopAsync();
-
-            await _host.StopAsync();
-            _host.Dispose();
+            if (_host is { } host)
+            {
+                Task.Run(async () =>
+                {
+                    try
+                    {
+                        await host.Services.GetRequiredService<ServerManager>().StopAsync();
+                        await host.StopAsync();
+                    }
+                    finally { host.Dispose(); }
+                }).GetAwaiter().GetResult();
+            }
         }
-
-        base.OnExit(e);
+        finally { base.OnExit(e); }
     }
 }
