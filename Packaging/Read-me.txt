@@ -1,4 +1,4 @@
-MonsterCore | 1.2.0-dev | Windows x64
+MonsterCore | 1.2.0 | Windows x64
 
 Extract the whole ZIP to a writable folder before launching. No separate .NET
 installation or administrator rights are required. These builds are unsigned.
@@ -7,11 +7,15 @@ MonsterCore.exe opens Dashboard. It uses the same profiles as the development
 build, including auto-start. Close any other running instance first.
 Open Services to select a server. For local testing choose Configure >
 Network > This PC only before starting it.
+Services > Add Service opens the setup wizard. Configure > Recovery enables
+optional retries for a service while MonsterCore is open. Recovery is off
+by default. Back up profiles before upgrading. Disable recovery and save
+before opening a profile in 1.1.0.
 This release has no authentication or TLS. Keep it on a trusted network.
 
 MonsterCore.TestClient.exe connects to the server. For testing on this PC
 use 127.0.0.1 and the configured port (default 42000). The server sends a
-greeting and counts incoming bytes. It does not echo messages.
+MONSTERCORE/1.2.0 greeting and counts incoming bytes. It does not echo messages.
 
 Run-Checks.cmd runs the quick checks. Run-Extended-Test.cmd runs for 30
 minutes and saves a timestamped report in your Windows temporary folder.

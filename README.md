@@ -1,12 +1,12 @@
-# MonsterCore 1.2.0 (development)
+# MonsterCore 1.2.0
 
-[Changelog](CHANGELOG.md) · [Download MonsterCore 1.1.0](https://github.com/Monsterbotd/MonsterCore/releases/tag/1.1.0)
+[Changelog](CHANGELOG.md) · [Download the latest release](https://github.com/Monsterbotd/MonsterCore/releases/latest)
 
 Windows server-hosting foundation built with C#, WPF, .NET 10, the .NET Generic Host, and an asynchronous TCP listener.
 
-The development build uses a service catalog and service-specific settings for start and restart.
+MonsterCore uses a service catalog and service-specific settings for start and restart.
 TCP remains the only built-in service. Existing 1.1.0 profiles load without conversion.
-The examples below use the development greeting. The stable download sends `MONSTERCORE/1.1.0`.
+The TCP greeting is `MONSTERCORE/1.2.0` followed by a newline.
 
 Formerly ServerHost. Open MonsterCore.sln or run setup.ps1 from the repository root.
 The first launch imports existing ServerHost preferences, including automatic

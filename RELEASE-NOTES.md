@@ -1,16 +1,20 @@
-# MonsterCore 1.1.0
+# MonsterCore 1.2.0
 
-Run multiple TCP servers in one Windows app. Each server has its own address, port, connection limits and startup preferences.
+MonsterCore can now retry failed TCP services automatically while the app is open. Each service has its own retry settings.
 
-- Use **Services** to add and configure servers. **Start All** starts stopped servers, **Stop All** stops running servers and **Restart All** restarts only the servers already running.
-- Check combined traffic, capacity and health on **Dashboard**.
-- Search **Clients** across servers and disconnect a selected connection.
-- Filter **Logs** by server, level and text before copying or exporting.
+## What's new
+
+- **Services → Add Service** guides you through naming a TCP server, choosing network settings and reviewing the configuration.
+- **Services → Configure** separates TCP settings from shared application and logging preferences. **Live vs saved** shows which settings will change on restart.
+- **Configure → Recovery** enables automatic retries. The default is three retries, ten seconds apart. Five minutes of stable operation reset the retry count. Cancel a retry from Services or choose Stop All.
+- Restart and recovery now handle renamed services correctly. Pending retries reserve temporary endpoints within MonsterCore. Cancelling a retry clears its failure indicator.
 
 ## Install or upgrade
 
-Download **MonsterCore-1.1.0-win-x64.zip** and its **.zip.sha256** checksum. Verify the ZIP, extract it to a writable folder and launch **MonsterCore.exe**. The .NET runtime is included. Close the previous version first. Saved settings carry over, including automatic startup.
+1. Download **MonsterCore-1.2.0-win-x64.zip** and **MonsterCore-1.2.0-win-x64.zip.sha256** from Assets. Verify the ZIP using SHA-256.
+2. Close the old app, back up your profiles and extract the ZIP to a writable folder.
+3. Launch **MonsterCore.exe**. The Windows x64 package includes the .NET runtime, test client and test scripts.
 
-For local testing, choose **This PC only** under Network. Added profiles use this setting by default. A fresh primary server defaults to all IPv4 interfaces on port 42000. Clients that check the greeting should expect `MONSTERCORE/1.1.0` followed by a newline.
+Existing 1.1.0 profiles and automatic startup settings carry over. Recovery is off by default. Disable recovery and save before reopening a profile in 1.1.0. Clients that check the TCP greeting should expect `MONSTERCORE/1.2.0` followed by a newline.
 
-The Windows binaries are unsigned. Use trusted networks only. This release provides plain TCP without authentication or TLS.
+The binaries are unsigned. Use trusted networks only. TCP traffic has no authentication or TLS. For local testing, choose **Services → Configure → Network → This PC only**.
