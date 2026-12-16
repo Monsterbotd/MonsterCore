@@ -8,7 +8,7 @@ MonsterCore uses a service catalog and service-specific settings for start and r
 TCP remains the only built-in service. Existing 1.1.0 profiles load without conversion.
 The TCP greeting is `MONSTERCORE/1.2.0` followed by a newline.
 
-Formerly ServerHost. Open MonsterCore.sln or run setup.ps1 from the repository root.
+Open MonsterCore.sln or run setup.ps1 from the repository root.
 The first launch imports existing ServerHost preferences, including automatic
 startup. The original profile remains untouched. The TCP greeting now begins
 with MONSTERCORE. Clients that validate the previous greeting need updating.
