@@ -1,0 +1,32 @@
+# MonsterCore changelog
+
+## Unreleased
+
+No changes yet.
+
+## [1.0.0](https://github.com/Monsterbotd/ServerHost/releases/tag/1.0.0) — 2026-12-15
+
+First stable release for Windows x64. The ZIP includes the .NET runtime.
+
+### Added
+
+- Start and stop a TCP server, choose a port and IPv4 interface, and set connection limits and idle timeouts.
+- View uptime, connected clients and bytes transferred per client. Disconnect individual clients or close all connections during shutdown.
+- Monitor CPU, memory and network traffic with live charts. Search logs and export diagnostics.
+- Save server settings and optionally start the listener when MonsterCore opens.
+- Test connections with the bundled desktop client, automated checks and a 30-minute stability test.
+
+### Changed since the ServerHost previews
+
+- MonsterCore imports existing ServerHost settings on first launch and preserves the original profile, including its automatic startup preference.
+- The TCP greeting is now `MONSTERCORE/1.0.0` followed by a newline. Update clients that check for the old greeting.
+
+### Fixed
+
+- Server shutdown waits for client disconnect callbacks to finish.
+- Locked log files no longer interrupt cleanup of other expired logs.
+- The stability test now reports managed memory samples more reliably.
+
+### Known limitations
+
+The server listens on all local IPv4 interfaces by default and has no authentication or TLS. For local testing, select **Settings > Network > This PC only**. The Windows executables are unsigned.

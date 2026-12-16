@@ -1,5 +1,7 @@
 # MonsterCore v1.0.0
 
+[Changelog](CHANGELOG.md) · [Download MonsterCore 1.0.0](https://github.com/Monsterbotd/ServerHost/releases/tag/1.0.0)
+
 Windows server-hosting foundation built with C#, WPF, .NET 10, the .NET Generic Host, and an asynchronous TCP listener.
 
 Formerly ServerHost. Open MonsterCore.sln or run setup.ps1 from the repository root.
