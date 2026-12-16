@@ -75,6 +75,14 @@
     <StackPanel x:Name="ServicesPage" Visibility="Collapsed">
      <DockPanel Margin="0,0,0,10">
       <Button DockPanel.Dock="Right" Content="+ Add TCP server" Click="AddService" Margin="0" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}">
+       <Button x:Name="StartAllButton" Content="Start All" Click="StartAllClick" Padding="12,8" Foreground="#53E4C2"
+               ToolTip="Start stopped servers using their session settings"/>
+       <Button x:Name="StopAllButton" Content="Stop All" Click="StopAllClick" Padding="12,8" Foreground="#FFABA1"
+               ToolTip="Stop all running servers and disconnect their clients"/>
+       <Button x:Name="RestartAllButton" Content="Restart All" Click="RestartAllClick" Padding="12,8"
+               ToolTip="Restart running servers and apply pending settings. Stopped servers stay stopped."/>
+      </StackPanel>
       <TextBlock x:Name="ServiceSummary" Style="{StaticResource Heading}"/>
      </DockPanel>
      <ListBox x:Name="ServiceList" MaxHeight="176" Margin="0,0,0,14" Background="Transparent" BorderThickness="0"
@@ -222,7 +230,10 @@
     <Border x:Name="LogsPage" Style="{StaticResource Panel}" Visibility="Collapsed">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                        <ComboBox x:Name="LevelFilter" Width="150" SelectionChanged="FilterChanged" />
+                        <ComboBox x:Name="ServerFilter" Width="190" Margin="0,0,8,0" SelectionChanged="FilterChanged"
+                                  DisplayMemberPath="Name" SelectedValuePath="Id" AutomationProperties.Name="Filter logs by server"
+                                  ToolTip="Show all logs or just one TCP server"/>
+                        <ComboBox x:Name="LevelFilter" Width="140" SelectionChanged="FilterChanged" />
                         <CheckBox x:Name="DebugToggle" DockPanel.Dock="Right" Content="Debug" Margin="6,0" VerticalAlignment="Center"
                                   Checked="DebugChanged" Unchecked="DebugChanged" ToolTip="Include Debug and Trace events for this session"/>
                         <TextBlock Text="Search" VerticalAlignment="Center" Margin="14,0,4,0"/>
@@ -231,8 +242,9 @@
                     <WrapPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                         <Button Content="Copy" Padding="8,5" Click="CopyLog" ToolTip="Copy selection or all visible entries"/>
                         <Button Content="Folder" Padding="8,5" Click="OpenFolder"/>
-                        <Button Content="Export" Padding="8,5" Click="ExportLog" ToolTip="Export recent events including IP addresses and paths"/>
-                        <Button Content="Clear" Padding="8,5" Click="ClearLog_Click" ToolTip="Clear history in this window only"/>
+                        <Button Content="Export" Padding="8,5" Click="ExportLog" ToolTip="Export visible events including IP addresses and paths"/>
+                        <Button Content="Clear" Padding="8,5" Click="ClearLog_Click" ToolTip="Clear visible entries only. Saved log files are unchanged."/>
+                        <TextBlock x:Name="LogCount" Style="{StaticResource Caption}" Margin="8,0,0,0"/>
                     </WrapPanel>
                     <TextBlock x:Name="FileStatus" DockPanel.Dock="Bottom" Foreground="#FF8F9E" TextWrapping="Wrap"/>
                     <ListBox x:Name="LogList" FontFamily="Consolas" FontSize="13" SelectionMode="Extended"

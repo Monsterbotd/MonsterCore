@@ -23,6 +23,18 @@ CPU and memory describe the whole application. Logs include the server name.
 Use **Configure** to save changes for the selected server. **Settings** in the
 sidebar controls the primary server, logging and application preferences.
 
+**Start All** starts stopped servers using their Overview session settings or
+saved defaults. **Restart All** restarts only running servers and applies
+pending network changes. **Stop All** stops every running server. Both Stop All
+and Restart All ask for confirmation when clients are connected. If an operation
+fails, MonsterCore continues with the other servers and lists the failures.
+
+On **Logs**, choose a server from **All logs** to narrow the view. This filter
+is independent of the server selected under Services. Combine it with a log
+level and search text. **Copy** uses the selection or all visible entries.
+**Export** and **Clear** use all visible entries. Clearing the view preserves
+hidden entries and files on disk.
+
 Additional profiles live in `%LOCALAPPDATA%\MonsterCore\Services`. Stop an
 additional server before removing its profile. Closing MonsterCore stops all
 running listeners. The 1.0.0 download above hosts only the primary server.

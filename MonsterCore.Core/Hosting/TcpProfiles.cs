@@ -3,8 +3,12 @@ using MonsterCore.Networking.Tcp;
 
 namespace MonsterCore.Core.Hosting;
 
-public sealed class TcpProfile(SettingsStore store, ServerManager server)
+public enum ServerAction { Start, Stop, Restart }
+public sealed record ServerResult(TcpProfile Profile, Exception? Error);
+
+public sealed class TcpProfile(SettingsStore store, ServerManager server, ILogger logger)
 {
+    public ILogger Logger { get; } = logger;
     public SettingsStore Store { get; } = store;
     public ServerManager Server { get; } = server;
     public bool PendingNetwork { get; internal set; }
@@ -14,7 +18,7 @@ public sealed class TcpProfile(SettingsStore store, ServerManager server)
 public sealed class TcpProfiles
 {
     private readonly string _folder;
-    private readonly Func<SettingsStore, ILogger> _logger;
+    private readonly Func<SettingsStore, string, ILogger> _logger;
     private readonly ServiceManager _services;
     private readonly List<TcpProfile> _profiles = [];
     private readonly List<string> _warnings = [];
@@ -22,7 +26,7 @@ public sealed class TcpProfiles
     public IReadOnlyList<string> Warnings => _warnings;
     public TcpProfile Primary => _profiles[0];
 
-    public TcpProfiles(SettingsStore primary, ServiceManager services, Func<SettingsStore, ILogger> logger)
+    public TcpProfiles(SettingsStore primary, ServiceManager services, Func<SettingsStore, string, ILogger> logger)
     {
         _services = services;
         _logger = logger;
@@ -55,8 +59,9 @@ public sealed class TcpProfiles
 
     private TcpProfile Register(SettingsStore store, string id)
     {
-        var server = new ServerManager(new TcpServer(_logger(store)), id);
-        var profile = new TcpProfile(store, server);
+        var logger = _logger(store, id);
+        var server = new ServerManager(new TcpServer(logger), id);
+        var profile = new TcpProfile(store, server, logger);
         _services.Register(server);
         _profiles.Add(profile);
         return profile;
@@ -133,6 +138,42 @@ public sealed class TcpProfiles
         Validate(settings, profile);
         profile.PendingNetwork = false;
         return _services.StartAsync(profile.Server.Id, settings);
+    }
+
+    // Take a snapshot before awaiting. A failure on one listener must not skip the rest.
+    public async Task<IReadOnlyList<ServerResult>> RunAllAsync(ServerAction action,
+        Func<TcpProfile, ServerSettings>? startSettings = null, bool autoStartOnly = false)
+    {
+        var targets = _profiles.Where(p => action == ServerAction.Start
+            ? !p.Server.IsRunning && (!autoStartOnly || p.Store.Current.AutoStart)
+            : p.Server.IsRunning).ToArray();
+        var results = new List<ServerResult>(targets.Length);
+        foreach (var profile in targets)
+        {
+            try
+            {
+                switch (action)
+                {
+                    case ServerAction.Start:
+                        await StartAsync(profile, startSettings?.Invoke(profile) ?? profile.Store.Current);
+                        break;
+                    case ServerAction.Stop:
+                        await StopAsync(profile);
+                        break;
+                    case ServerAction.Restart:
+                        await RestartAsync(profile);
+                        break;
+                    default: throw new ArgumentOutOfRangeException(nameof(action));
+                }
+                results.Add(new(profile, null));
+            }
+            catch (Exception ex)
+            {
+                profile.Logger.LogError(ex, "{Action} failed for {Name}", action, profile.Store.Current.Name);
+                results.Add(new(profile, ex));
+            }
+        }
+        return results;
     }
 
     public void Remove(TcpProfile profile)

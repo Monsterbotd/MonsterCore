@@ -4,6 +4,8 @@
 
 ### Added
 
+- **Start All**, **Stop All** and **Restart All** on Services. Restart All applies pending changes to running servers and leaves stopped servers offline. If one operation fails, the remaining servers still get their turn.
+- Filter Logs by server, severity and search text together. Export and Clear act on visible entries only. Clear leaves saved log files untouched.
 - Create and manage multiple named TCP servers. Each has its own address, port, connection limit, idle timeout and startup preference.
 - Select a server to inspect its clients, counters and network traffic. Shared logs identify each server by name.
 - New profiles default to local-only connections. MonsterCore checks for duplicate names and overlapping addresses and ports before saving.

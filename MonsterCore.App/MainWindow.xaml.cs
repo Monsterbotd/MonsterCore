@@ -49,6 +49,7 @@ public partial class MainWindow : Window
         foreach (var profile in profiles.All) _rows.Add(new ServiceRow(profile));
         ServiceList.ItemsSource = _rows;
         ServiceList.SelectedIndex = 0;
+        UpdateServerFilter();
 
         ConnectionsGrid.ItemsSource = _connections;
         ApplyAppSettings();
@@ -106,11 +107,8 @@ public partial class MainWindow : Window
         StartStopButton.IsEnabled = false;
         try
         {
-            foreach (var profile in _profiles.All.Where(p => p.Store.Current.AutoStart))
-            {
-                try { await _profiles.StartAsync(profile, profile.Store.Current); }
-                catch (Exception ex) { warnings.Add($"{profile.Store.Current.Name}: {ex.Message}"); }
-            }
+            var results = await _profiles.RunAllAsync(ServerAction.Start, autoStartOnly: true);
+            warnings.AddRange(Errors(results));
         }
         finally
         {
@@ -144,7 +142,8 @@ public partial class MainWindow : Window
         }
         if (saved == _profiles.Primary) ApplyAppSettings();
         if (saved == _selected) ApplySettings();
-        _logger.LogInformation("Saved settings for {Server} ({Id})", saved.Store.Current.Name, saved.Server.Id);
+        saved.Logger.LogInformation("Saved settings for {Server}", saved.Store.Current.Name);
+        UpdateServerFilter();
         RefreshStatus();
     }
 
@@ -177,6 +176,7 @@ public partial class MainWindow : Window
         ServiceList.SelectedIndex = 0;
         _sessionFields.Remove(row.Profile);
         _rows.Remove(row);
+        UpdateServerFilter();
         RefreshStatus();
     }
 
@@ -205,6 +205,82 @@ public partial class MainWindow : Window
 
     private async void StartStopButton_Click(object sender, RoutedEventArgs e) => await ToggleServerAsync();
 
+    private async void StartAllClick(object sender, RoutedEventArgs e) => await RunAllAsync(ServerAction.Start);
+    private async void StopAllClick(object sender, RoutedEventArgs e) => await RunAllAsync(ServerAction.Stop);
+    private async void RestartAllClick(object sender, RoutedEventArgs e) => await RunAllAsync(ServerAction.Restart);
+
+    private static IEnumerable<string> Errors(IEnumerable<ServerResult> results) =>
+        results.Where(r => r.Error != null).Select(r => $"{r.Profile.Store.Current.Name}: {r.Error!.Message}");
+
+    private ServerSettings SessionSettings(TcpProfile profile)
+    {
+        var saved = profile.Store.Current;
+        (string Port, string Limit, string Idle) fields;
+        if (profile == _selected) fields = (PortTextBox.Text, LimitBox.Text, IdleBox.Text);
+        else if (!_sessionFields.TryGetValue(profile, out fields)) return saved;
+
+        if (!int.TryParse(fields.Port, NumberStyles.None, CultureInfo.InvariantCulture, out int port) ||
+            port is < 1 or > 65535)
+            throw new InvalidDataException("Enter a TCP port between 1 and 65535.");
+        if (!int.TryParse(fields.Limit, out int limit) || limit is < 1 or > 10000 ||
+            !int.TryParse(fields.Idle, out int idle) || idle is < 0 or > 86400)
+            throw new InvalidDataException("Enter 1 to 10,000 clients and 0 to 86,400 idle seconds.");
+        return saved with { Port = port, MaxClients = limit, IdleSeconds = idle };
+    }
+
+    private void SetBusy(bool busy)
+    {
+        StartStopButton.IsEnabled = SettingsButton.IsEnabled = ServiceToggle.IsEnabled = !busy;
+        RefreshStatus();
+    }
+
+    private void ResetRates()
+    {
+        _lastRx = _lastTx = _rxRate = _txRate = 0;
+        _lastNetwork = Stopwatch.GetTimestamp();
+    }
+
+    private async Task RunAllAsync(ServerAction action)
+    {
+        if (!StartStopButton.IsEnabled || _closing) return;
+        int clients = _profiles.All.Sum(p => p.Server.ConnectionCount);
+        if (action != ServerAction.Start && clients > 0 &&
+            MessageBox.Show(this, $"{action} all running servers and disconnect {clients} client(s)?",
+                $"{action} All", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+
+        SetBusy(true);
+        try
+        {
+            bool pending = _selected.PendingNetwork;
+            var results = await _profiles.RunAllAsync(action, SessionSettings);
+            foreach (var result in results)
+            {
+                if (result.Error == null) _sessionFields.Remove(result.Profile);
+                if (result.Profile != _selected) continue;
+                if (result.Error == null && action != ServerAction.Stop)
+                {
+                    SyncNetworkFields(_serverManager.ActiveSettings!);
+                    ResetRates();
+                }
+                else if (!_serverManager.IsRunning && (pending || action == ServerAction.Restart))
+                    SyncNetworkFields(_store.Current);
+            }
+            var errors = Errors(results).ToArray();
+            _logger.LogInformation("{Action} All completed. {Succeeded} succeeded, {Failed} failed",
+                action, results.Count - errors.Length, errors.Length);
+            if (errors.Length > 0)
+                MessageBox.Show(this, string.Join(Environment.NewLine, errors), $"{action} All — {errors.Length} failed",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "{Action} All failed", action);
+            MessageBox.Show(this, ex.Message, $"{action} All", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally { SetBusy(false); }
+    }
+
     private async void RestartClick(object sender, RoutedEventArgs e)
     {
         if (!_serverManager.IsRunning) return;
@@ -217,7 +293,7 @@ public partial class MainWindow : Window
     private async Task ToggleServerAsync(bool restart = false)
     {
         if (!StartStopButton.IsEnabled || _closing) return;
-        StartStopButton.IsEnabled = SettingsButton.IsEnabled = ServiceToggle.IsEnabled = RestartButton.IsEnabled = RemoveButton.IsEnabled = false;
+        SetBusy(true);
 
         try
         {
@@ -225,8 +301,7 @@ public partial class MainWindow : Window
             {
                 await _profiles.RestartAsync(_selected);
                 SyncNetworkFields(_serverManager.ActiveSettings!);
-                _lastRx = _lastTx = 0;
-                _lastNetwork = Stopwatch.GetTimestamp();
+                ResetRates();
             }
             else if (_serverManager.IsRunning)
             {
@@ -236,38 +311,21 @@ public partial class MainWindow : Window
             }
             else
             {
-                if (!int.TryParse(PortTextBox.Text, NumberStyles.None, CultureInfo.InvariantCulture, out int port) ||
-                    port is < 1 or > 65535)
-                {
-                    _logger.LogWarning("Invalid TCP port");
-                    MessageBox.Show("Enter a TCP port between 1 and 65535.", "Invalid port", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-
-                if (!int.TryParse(LimitBox.Text, out int limit) || limit is < 1 or > 10000 ||
-                    !int.TryParse(IdleBox.Text, out int idle) || idle is < 0 or > 86400)
-                {
-                    MessageBox.Show(this, "Enter 1 to 10,000 clients and 0 to 86,400 idle seconds.", "Invalid limits");
-                    return;
-                }
-
-                var settings = _store.Current with { Port = port, MaxClients = limit, IdleSeconds = idle };
+                var settings = SessionSettings(_selected);
                 await _profiles.StartAsync(_selected, settings);
                 if (settings.Address == "0.0.0.0") LocalIpText.Text = ServerManager.GetPrimaryLocalIpv4Address();
-                _lastRx = _lastTx = 0;
-                _lastNetwork = Stopwatch.GetTimestamp();
+                ResetRates();
             }
         }
         catch (Exception ex)
         {
             if (!_serverManager.IsRunning && restart) SyncNetworkFields(_store.Current);
-            _logger.LogError(ex, "Server operation failed");
+            _selected.Logger.LogError(ex, "Server operation failed");
             MessageBox.Show(ex.Message, "Server error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
-            StartStopButton.IsEnabled = SettingsButton.IsEnabled = ServiceToggle.IsEnabled = true;
-            RefreshStatus();
+            SetBusy(false);
         }
     }
 
@@ -279,7 +337,7 @@ public partial class MainWindow : Window
 
     private void ClearLog_Click(object sender, RoutedEventArgs e)
     {
-        _log.ClearView();
+        _log.ClearView(LogList.Items.Cast<LogEntry>());
         RefreshLog();
     }
 
@@ -292,6 +350,17 @@ public partial class MainWindow : Window
         RefreshLog();
     }
 
+    private sealed record LogSource(string Id, string Name);
+
+    private void UpdateServerFilter()
+    {
+        string id = ServerFilter.SelectedValue as string ?? "";
+        var sources = _profiles.All.Select(p => new LogSource(p.Server.Id, p.Store.Current.Name))
+            .Prepend(new LogSource("", "All logs")).ToArray();
+        ServerFilter.ItemsSource = sources;
+        ServerFilter.SelectedItem = sources.FirstOrDefault(s => s.Id == id) ?? sources[0];
+    }
+
     private void FilterChanged(object sender, RoutedEventArgs e)
     {
         if (LogList != null) RefreshLog();
@@ -300,9 +369,9 @@ public partial class MainWindow : Window
     private void RefreshLog()
     {
         _revision = _log.Revision;
-        var entries = _log.Snapshot().Where(item =>
-            (LevelFilter.SelectedIndex <= 0 || (int)item.Level == LevelFilter.SelectedIndex - 1) &&
-            item.Text.Contains(SearchBox.Text, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var entries = _log.Snapshot(ServerFilter.SelectedValue is string { Length: > 0 } id ? id : null,
+            LevelFilter.SelectedIndex <= 0 ? null : (LogLevel)(LevelFilter.SelectedIndex - 1), SearchBox.Text);
+        LogCount.Text = $"{entries.Length} visible";
         var selected = LogList.SelectedItems.Cast<LogEntry>().ToArray();
         LogList.ItemsSource = entries;
         foreach (var item in selected.Intersect(entries)) LogList.SelectedItems.Add(item);
@@ -328,8 +397,11 @@ public partial class MainWindow : Window
         {
             Filter = "Text report|*.txt", FileName = $"MonsterCore-{DateTime.Now:yyyyMMdd-HHmmss}.txt"
         };
-        if (dialog.ShowDialog(this) == true)
-            _log.Export(dialog.FileName, StatusText.Text, PortTextBox.Text, _serverManager.ConnectionCount);
+        if (dialog.ShowDialog(this) != true) return;
+        var profile = _profiles.All.FirstOrDefault(p => p.Server.Id == ServerFilter.SelectedValue as string);
+        var summary = profile == null ? $"All logs | Servers={_profiles.All.Count}"
+            : $"{profile.Store.Current.Name} | Running={profile.Server.IsRunning} Port={profile.Server.ActiveSettings?.Port ?? profile.Store.Current.Port} Clients={profile.Server.ConnectionCount}";
+        _log.Export(dialog.FileName, summary, LogList.Items.Cast<LogEntry>());
     });
 
     private void RunLogAction(Action action)
@@ -437,7 +509,10 @@ public partial class MainWindow : Window
     private void RefreshService()
     {
         foreach (var row in _rows) row.Refresh();
-        ServiceSummary.Text = $"TCP servers    ·    {_profiles.All.Count(p => p.Server.IsRunning)} of {_profiles.All.Count} running";
+        int online = _profiles.All.Count(p => p.Server.IsRunning);
+        ServiceSummary.Text = $"TCP servers    ·    {online} of {_profiles.All.Count} running";
+        StartAllButton.IsEnabled = online < _profiles.All.Count;
+        StopAllButton.IsEnabled = RestartAllButton.IsEnabled = online > 0;
         ServiceName.Text = _store.Current.Name;
         var active = _serverManager.ActiveSettings;
         bool running = _serverManager.IsRunning;

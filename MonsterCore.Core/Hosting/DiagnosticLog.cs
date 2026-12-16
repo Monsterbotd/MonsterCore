@@ -1,12 +1,11 @@
-using MonsterCore.Core.Hosting;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 
-namespace MonsterCore.App;
+namespace MonsterCore.Core.Hosting;
 
-public sealed record LogEntry(DateTimeOffset Time, LogLevel Level, string Category, string Message)
+public sealed record LogEntry(DateTimeOffset Time, LogLevel Level, string Category, string Message, string? ServerId)
 {
     public string Text => $"{Time:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level}] [{Category}] {Message}";
 }
@@ -40,9 +39,10 @@ public sealed class DiagnosticLog : ILoggerProvider
     }
 
     public ILogger CreateLogger(string categoryName) => new Logger(this, () => categoryName);
-    public ILogger CreateServiceLogger(SettingsStore profile) => new Logger(this, () => $"TCP · {profile.Current.Name}");
+    public ILogger CreateServiceLogger(SettingsStore profile, string id) =>
+        new Logger(this, () => $"TCP · {profile.Current.Name}", id);
 
-    private sealed class Logger(DiagnosticLog owner, Func<string> category) : ILogger
+    private sealed class Logger(DiagnosticLog owner, Func<string> category, string? serverId = null) : ILogger
     {
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel level) => level != LogLevel.None &&
@@ -53,7 +53,7 @@ public sealed class DiagnosticLog : ILoggerProvider
             if (!IsEnabled(level)) return;
             var message = formatter(state, exception);
             if (exception != null) message += Environment.NewLine + exception;
-            owner.Append(new(DateTimeOffset.Now, level, category(), message));
+            owner.Append(new(DateTimeOffset.Now, level, category(), message, serverId));
         }
     }
 
@@ -68,29 +68,39 @@ public sealed class DiagnosticLog : ILoggerProvider
         }
     }
 
-    public LogEntry[] Snapshot()
+    public LogEntry[] Snapshot(string? serverId = null, LogLevel? level = null, string search = "")
     {
-        lock (_history) return _history.ToArray();
+        LogEntry[] entries;
+        lock (_history) entries = _history.ToArray();
+        return entries.Where(e => (serverId == null || e.ServerId == serverId) &&
+            (level == null || e.Level == level) &&
+            (search.Length == 0 || e.Text.Contains(search, StringComparison.OrdinalIgnoreCase))).ToArray();
     }
 
-    public void ClearView()
+    public void ClearView(IEnumerable<LogEntry> visible)
     {
+        var removed = new HashSet<LogEntry>(visible, ReferenceEqualityComparer.Instance);
         lock (_history)
         {
-            _history.Clear();
+            int count = _history.Count;
+            for (int i = 0; i < count; i++)
+            {
+                var entry = _history.Dequeue();
+                if (!removed.Contains(entry)) _history.Enqueue(entry);
+            }
             Interlocked.Increment(ref _revision);
         }
     }
 
-    public void Export(string path, string status, string port, int count)
+    public void Export(string path, string summary, IEnumerable<LogEntry> visible)
     {
         File.WriteAllLines(path, new[] {
             $"MonsterCore {typeof(DiagnosticLog).Assembly.GetName().Version} | {DateTimeOffset.Now:O}",
             $"{RuntimeInformation.OSDescription} | {RuntimeInformation.FrameworkDescription}",
-            $"State={status} Port={port} Clients={count} Debug={DebugMode}",
+            $"{summary} Debug={DebugMode}",
             $"File logging: {(Status.Length == 0 ? "OK" : Status)}",
             "Recent events (may include IP addresses and local paths)"
-        }.Concat(Snapshot().Select(e => e.Text)));
+        }.Concat(visible.Select(e => e.Text)));
     }
 
     private async Task WriteFilesAsync()

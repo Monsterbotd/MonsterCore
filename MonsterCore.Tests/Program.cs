@@ -250,7 +250,7 @@ try
     using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
     var primary = new SettingsStore(Path.Combine(sandbox.FullName, "settings.json"));
     primary.Save(local);
-    var profiles = new TcpProfiles(primary, registry, _ => log);
+    var profiles = new TcpProfiles(primary, registry, (_, _) => log);
     var first = profiles.Primary;
     await profiles.StartAsync(first, local);
     var draft = profiles.Draft();
@@ -291,9 +291,66 @@ try
     await a.GetStream().WriteAsync(new byte[2], deadline.Token);
     await WaitUntil(() => first.Server.Statistics.Received == 19);
     Check(first.Server.IsRunning && !second.Server.IsRunning, "Stopping one listener preserves the other");
-    var restored = new TcpProfiles(primary, new ServiceManager([]), _ => log);
+    var restored = new TcpProfiles(primary, new ServiceManager([]), (_, _) => log);
     Check(restored.All.Count == 2 && restored.All[1].Server.Id == second.Server.Id &&
         restored.All[1].Store.Current == draft.Current, "Service identity, configuration and auto-start survive reload");
+    var started = await profiles.RunAllAsync(ServerAction.Start);
+    Check(started.Single().Profile == second && second.Server.IsRunning && first.Server.ConnectionCount == 1,
+        "Start All starts only stopped servers and leaves existing clients connected");
+    Check((await profiles.RunAllAsync(ServerAction.Start)).Count == 0, "Repeated Start All skips running servers");
+    profiles.Save(draft, draft.Current with { MaxClients = 6 });
+    var restarted = await profiles.RunAllAsync(ServerAction.Restart);
+    Check(restarted.Count == 2 && restarted.All(r => r.Error == null) && !second.PendingNetwork &&
+        second.Server.ActiveSettings?.MaxClients == 6 && await a.GetStream().ReadAsync(buffer, deadline.Token) == 0,
+        "Restart All drains clients and applies pending settings");
+    await profiles.StopAsync(first);
+    Check((await profiles.RunAllAsync(ServerAction.Restart)).Single().Profile == second &&
+        !first.Server.IsRunning && second.Server.IsRunning, "Restart All leaves stopped servers offline");
+    await profiles.RunAllAsync(ServerAction.Stop);
+    using (var conflict = new TcpListener(IPAddress.Loopback, testPort))
+    {
+        conflict.Start();
+        var partial = await profiles.RunAllAsync(ServerAction.Start);
+        Check(partial.Count == 2 && partial[0].Error is InvalidOperationException && partial[1].Error == null &&
+            !first.Server.IsRunning && second.Server.IsRunning, "Port conflict does not block later starts");
+    }
+    await profiles.RunAllAsync(ServerAction.Start);
+    using var peer = new TcpClient();
+    await peer.ConnectAsync(IPAddress.Loopback, secondPort, deadline.Token);
+    await peer.GetStream().ReadExactlyAsync(buffer, deadline.Token);
+    var stopped = await profiles.RunAllAsync(ServerAction.Stop);
+    Check(stopped.Count == 2 && stopped.All(r => r.Error == null && !r.Profile.Server.IsRunning) &&
+        await peer.GetStream().ReadAsync(buffer, deadline.Token) == 0, "Stop All drains all running servers");
+    Check((await profiles.RunAllAsync(ServerAction.Stop)).Count == 0, "Repeated Stop All is safe");
+    Check((await profiles.RunAllAsync(ServerAction.Start, autoStartOnly: true)).Single().Profile == second &&
+        !first.Server.IsRunning && second.Server.IsRunning, "Startup still honors each auto-start preference");
+    await profiles.RunAllAsync(ServerAction.Stop);
+
+    primary.Save(primary.Current with { LogFolder = Path.Combine(sandbox.FullName, "Logs") });
+    using (var diagnostics = new DiagnosticLog(primary))
+    {
+        var tcpLog = diagnostics.CreateServiceLogger(draft, second.Server.Id);
+        tcpLog.LogInformation("before rename");
+        profiles.Save(draft, draft.Current with { Name = "Renamed listener" });
+        tcpLog.LogWarning("after rename");
+        diagnostics.CreateServiceLogger(primary, first.Server.Id).LogWarning("other listener after rename");
+        diagnostics.CreateLogger("Host").LogWarning("application after rename");
+        var visible = diagnostics.Snapshot(second.Server.Id, LogLevel.Warning, "AFTER");
+        Check(diagnostics.Snapshot(second.Server.Id).Length == 2 && visible.Length == 1 &&
+            visible[0].Message == "after rename", "Server filter survives renaming and combines with severity and search");
+        string report = Path.Combine(sandbox.FullName, "filtered.txt");
+        diagnostics.Export(report, draft.Current.Name, visible);
+        var content = File.ReadAllText(report);
+        Check(content.Contains("after rename") && !content.Contains("before rename") &&
+            !content.Contains("other listener") && !content.Contains("application after"),
+            "Filtered export contains only visible entries");
+        diagnostics.ClearView(visible);
+        Check(diagnostics.Snapshot().Length == 3 && diagnostics.Snapshot(first.Server.Id).Length == 1 &&
+            diagnostics.Snapshot(second.Server.Id).Single().Message == "before rename",
+            "Clear preserves hidden and unrelated log entries");
+    }
+    Check(Directory.GetFiles(primary.Current.LogFolder, "*.log").Any(f => File.ReadAllText(f).Contains("after rename")),
+        "Clearing the view preserves file logs");
     profiles.Remove(second);
     Check(!File.Exists(draft.FilePath) && registry.Services.Single() == first.Server && File.Exists(primary.FilePath),
         "Removing a stopped profile preserves the primary server");
