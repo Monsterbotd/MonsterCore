@@ -4,7 +4,7 @@
 
 Windows server-hosting foundation built with C#, WPF, .NET 10, the .NET Generic Host, and an asynchronous TCP listener.
 
-Formerly ServerHost. Open MonsterCore.sln or run setup.ps1 from the repository root.
+Open MonsterCore.sln or run setup.ps1 from the repository root.
 The first launch imports existing ServerHost preferences, including automatic
 startup. The original profile remains untouched. The TCP greeting now begins
 with MONSTERCORE. Clients that validate the previous greeting need updating.
