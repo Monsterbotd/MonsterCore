@@ -1,4 +1,4 @@
-# MonsterCore 1.2.0
+# MonsterCore 1.3.0
 
 [Changelog](CHANGELOG.md) · [Download the latest release](https://github.com/Monsterbotd/MonsterCore/releases/latest)
 
