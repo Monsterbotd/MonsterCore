@@ -4,6 +4,7 @@
 
 ### 1.2.0 development
 
+- Optional per-service TCP recovery retries failed starts and listener failures with a configurable delay and retry limit. Services shows the countdown and allows cancellation. Logs record attempts and outcomes.
 - **Services → Configure** opens General, Network and Live vs saved pages for the selected TCP service. Copy active listener values into a draft without restarting.
 - Sidebar **Settings** now controls application and logging preferences. Each editor imports only its own fields from a backup.
 - **Services → Add Service** guides you through choosing a service type, configuring its network settings and reviewing the draft before saving.

@@ -17,20 +17,29 @@ public partial class TcpConfigurationWindow : Window
         _profiles = profiles;
         _profile = profile;
         var saved = profile.Store.Current;
-        var live = profile.Server.ActiveSettings;
         Kind.Text = profile == profiles.Primary ? "TCP SERVER    /    PRIMARY" : "TCP SERVER";
         Heading.Text = saved.Name;
         Heading.ToolTip = saved.Name;
-        State.Text = live == null ? "Stopped" : "Running";
-        State.Foreground = live == null ? Brushes.LightSlateGray : Brushes.MediumAquamarine;
-        Hint.Text = profile.PendingNetwork ? "Saved network changes are waiting for a restart. Connected clients stay online until then."
+        Saved.Text = Describe("Saved", saved);
+        Populate(saved);
+        RefreshLiveStatus();
+    }
+
+    internal void RefreshLiveStatus()
+    {
+        var live = _profile.Server.ActiveSettings;
+        var saved = _profile.Store.Current;
+        var recovery = _profile.Recovery;
+        State.Text = recovery.Waiting ? $"Retry in {recovery.SecondsRemaining}s" : live == null ? "Stopped" : "Running";
+        State.Foreground = recovery.Waiting ? Brushes.Khaki : live == null ? Brushes.LightSlateGray : Brushes.MediumAquamarine;
+        Hint.Text = recovery.Waiting ? $"Waiting for retry {recovery.AttemptsUsed + 1} of {saved.Recovery!.Attempts}."
+            : recovery.Exhausted ? "Recovery limit reached. Start this service manually to try again."
+            : _profile.PendingNetwork ? "Saved network changes are waiting for a restart. Connected clients stay online until then."
             : live == null ? "Save defaults for this service. Use Overview for temporary session changes."
             : !live.HasSameNetwork(saved) ? "This session uses temporary network values. Compare them under Live vs saved."
             : "Saving network changes keeps clients connected. Restart this service to apply them.";
         Live.Text = live == null ? "Live\nStopped\n—\n—\n—" : Describe("Live", live);
-        Saved.Text = Describe("Saved", saved);
         UseLive.Visibility = live == null ? Visibility.Collapsed : Visibility.Visible;
-        Populate(saved);
     }
 
     private static string Describe(string label, ServerSettings settings)
@@ -44,6 +53,10 @@ public partial class TcpConfigurationWindow : Window
         ServiceName.Text = settings.Name;
         Description.Text = settings.Description;
         AutoStart.IsChecked = settings.AutoStart;
+        EnableRecovery.IsChecked = settings.Recovery != null;
+        var policy = settings.Recovery ?? new RecoveryPolicy();
+        Attempts.Text = policy.Attempts.ToString();
+        Delay.Text = policy.DelaySeconds.ToString();
         Network.Populate(settings);
     }
 
@@ -57,10 +70,17 @@ public partial class TcpConfigurationWindow : Window
     {
         try
         {
+            RecoveryPolicy? recovery = null;
+            if (EnableRecovery.IsChecked == true)
+            {
+                if (!int.TryParse(Attempts.Text, out var count) || !int.TryParse(Delay.Text, out var delay))
+                    throw new InvalidDataException("Use whole numbers for recovery attempts and delay.");
+                recovery = new(count, delay);
+            }
             var draft = Network.Apply(_profile.Store.Current) with
             {
                 Name = ServiceName.Text.Trim(), Description = Description.Text.Trim(),
-                AutoStart = AutoStart.IsChecked == true
+                AutoStart = AutoStart.IsChecked == true, Recovery = recovery
             };
             _profiles.SaveService(_profile, draft);
             DialogResult = true;
@@ -95,7 +115,7 @@ public partial class TcpConfigurationWindow : Window
             var settings = SettingsStore.Read(picker.FileName);
             Populate(settings);
             Pages.SelectedItem = GeneralPage;
-            ShowMessage($"Imported TCP settings for {settings.Address}:{settings.Port}. Automatic startup is {(settings.AutoStart ? "on" : "off")}. Review before saving.");
+            ShowMessage($"Imported {settings.Address}:{settings.Port}. Automatic startup {(settings.AutoStart ? "on" : "off")}, recovery {(settings.Recovery != null ? "on" : "off")}. Review before saving.");
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {

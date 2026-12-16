@@ -47,6 +47,29 @@
      </StackPanel>
     </ScrollViewer>
    </TabItem>
+   <TabItem Header="Recovery">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+     <StackPanel Margin="16">
+      <CheckBox x:Name="EnableRecovery" Content="Automatically restart this service after a failure"/>
+      <TextBlock Foreground="#ADC0D7" TextWrapping="Wrap" Margin="0,6,0,15"
+                 Text="Retry failed starts and unexpected listener failures while MonsterCore is open. Manually stopping the service cancels retries."/>
+      <UniformGrid Columns="2" IsEnabled="{Binding IsChecked, ElementName=EnableRecovery}">
+       <StackPanel Margin="0,0,12,0">
+        <TextBlock Text="Maximum retries (1–10)" Margin="0,0,0,5"/>
+        <TextBox x:Name="Attempts" AutomationProperties.Name="Maximum retries"/>
+       </StackPanel>
+       <StackPanel>
+        <TextBlock Text="Delay in seconds (1–3,600)" Margin="0,0,0,5"/>
+        <TextBox x:Name="Delay" AutomationProperties.Name="Retry delay in seconds"/>
+       </StackPanel>
+      </UniformGrid>
+      <TextBlock TextWrapping="Wrap" Foreground="#ADC0D7" Margin="0,14,0,0"
+                 Text="The retry count resets after five minutes of stable operation. Once retries run out, start the service manually."/>
+      <TextBlock TextWrapping="Wrap" Foreground="#F6C77A" Margin="0,10,0,0"
+                 Text="Saving changes to recovery or network settings during a retry countdown cancels the pending retry."/>
+     </StackPanel>
+    </ScrollViewer>
+   </TabItem>
    <TabItem Header="Live vs saved">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
      <StackPanel Margin="16">

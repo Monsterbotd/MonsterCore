@@ -161,12 +161,39 @@ Review the address and automatic startup before saving.
 - Network selects all IPv4 interfaces, this PC only (127.0.0.1), or an exact
   local adapter address. If that address changes, select its new IP before
   starting. The server stays offline when a requested IP is unavailable.
+- **Recovery** controls automatic retries for this service. See below for limits.
 - **Live vs saved** compares the running listener with its saved defaults.
   **Copy live values to Network** fills the draft. Choose **Save** to keep them.
 
 Saving new network defaults leaves connected clients online until restart.
 Overview changes to the port, limit and idle timeout are temporary. Editing
 the name or description preserves those temporary settings.
+
+### Automatic recovery
+
+Open **Services → Configure → Recovery** for each TCP service you want to
+recover automatically. Recovery is off by default. When enabled, the default
+is three retries, ten seconds apart. Choose 1–10 retries and a delay of
+1–3,600 seconds before each retry, including the first.
+
+- A failed listener start, including automatic startup, can trigger recovery.
+  Invalid settings and conflicts with another saved profile need manual correction.
+  A failed restart that leaves the old listener running does not trigger recovery.
+- Three consecutive listener accept failures cause MonsterCore to stop and drain
+  the failed listener. A normal client disconnect does not count. Recovery uses
+  the last attempted session settings, including temporary limits. Clients must
+  reconnect. Unrelated services continue running.
+- **Services** shows the countdown. **Logs** records the failure, attempts and
+  outcome. **Cancel retry**, **Stop All** and closing MonsterCore cancel pending
+  retries. **Start All** skips waiting services. Changing network or recovery
+  settings during a countdown cancels that retry.
+- Short-lived restarts count toward the same retry limit. Five minutes of stable
+  operation restore the budget. After exhaustion, fix the cause and start the
+  service manually. The app checks recovery once per second while running.
+  It cannot relaunch itself after the application exits.
+
+Profiles with recovery enabled include a new JSON field. Disable recovery
+and save before opening those profiles with version 1.1.0.
 
 ### Sidebar Settings
 

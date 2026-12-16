@@ -507,6 +507,8 @@ finally
     sandbox.Delete(recursive: true);
 }
 
+await RecoveryChecks.RunAsync(Check);
+
 sealed record TestSettings(string Label);
 
 sealed class TestService(string id) : IManagedService<TestSettings>

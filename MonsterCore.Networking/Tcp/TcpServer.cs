@@ -21,7 +21,10 @@ public sealed class TcpServer(ILogger logger) : IAsyncDisposable
     private readonly SemaphoreSlim _lifetime = new(1, 1);
     private TcpListener? _listener;
     private CancellationTokenSource? _stop;
-    private Task? _acceptLoop;
+    private Task<Exception?>? _acceptLoop;
+    internal Func<TcpListener, CancellationToken, ValueTask<TcpClient>> AcceptClient { get; init; } =
+        static (listener, token) => listener.AcceptTcpClientAsync(token);
+    public Exception? ListenerFailure => _acceptLoop is { IsCompletedSuccessfully: true } loop ? loop.Result : null;
     private ClientPool? _pool;
     private readonly object _totalsLock = new();
     private TrafficTotals _previousRuns;
@@ -138,14 +141,16 @@ public sealed class TcpServer(ILogger logger) : IAsyncDisposable
 
     public bool DisconnectClient(Guid clientId) => _pool?.Disconnect(clientId) == true;
 
-    private async Task AcceptLoopAsync(TcpListener listener, ClientPool pool, CancellationToken token)
+    private async Task<Exception?> AcceptLoopAsync(TcpListener listener, ClientPool pool, CancellationToken token)
     {
+        int failures = 0;
         while (!token.IsCancellationRequested)
         {
             TcpClient? client = null;
             try
             {
-                client = await listener.AcceptTcpClientAsync(token).ConfigureAwait(false);
+                client = await AcceptClient(listener, token).ConfigureAwait(false);
+                failures = 0;
                 token.ThrowIfCancellationRequested();
                 var remote = client.Client.RemoteEndPoint?.ToString() ?? "Unknown";
                 // The NetworkStream returned by TcpClient owns the socket.
@@ -155,12 +160,20 @@ public sealed class TcpServer(ILogger logger) : IAsyncDisposable
             catch (Exception) when (token.IsCancellationRequested) { break; }
             catch (Exception ex)
             {
+                // A peer dropping during setup is not a listener failure.
+                if (client == null && ex is not SocketException { SocketErrorCode: SocketError.ConnectionReset or SocketError.ConnectionAborted }
+                    && ++failures >= 3)
+                {
+                    logger.LogError(ex, "TCP listener failed repeatedly on port {Port}", Port);
+                    return ex;
+                }
                 logger.LogError(ex, "Error accepting TCP client");
                 try { await Task.Delay(250, token).ConfigureAwait(false); }
                 catch (OperationCanceledException) { break; }
             }
             finally { client?.Dispose(); }
         }
+        return null;
     }
 
     public async ValueTask DisposeAsync() => await StopAsync().ConfigureAwait(false);

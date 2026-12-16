@@ -24,6 +24,7 @@ public sealed class ServerManager : IManagedService<ServerSettings>
     }
 
     public bool IsRunning => _tcpServer.IsRunning;
+    public Exception? ListenerFailure => _tcpServer.ListenerFailure;
     public int Port => _tcpServer.Port;
     public int ConnectionCount => _tcpServer.ConnectionCount;
     public DateTimeOffset? StartedAt => _tcpServer.StartedAt;
