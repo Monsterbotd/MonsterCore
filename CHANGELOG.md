@@ -15,6 +15,12 @@
 - Start, stop or restart TCP from Services. Restart applies pending network settings and asks for confirmation when clients are connected.
 - The TCP greeting for development builds is now `MONSTERCORE/1.1.0`.
 
+### Fixed
+
+- Restarting on a different port now keeps the original server and clients connected if the new port is unavailable.
+- Settings export protects the primary settings file and the folder containing additional server profiles.
+- Editing a description or logging preference preserves temporary network settings. Start All reports invalid session input on Dashboard.
+
 ## [1.0.0](https://github.com/Monsterbotd/ServerHost/releases/tag/1.0.0) — 2026-12-15
 
 First stable release for Windows x64. The ZIP includes the .NET runtime.

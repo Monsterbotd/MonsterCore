@@ -104,9 +104,7 @@ public partial class SettingsWindow : Window
         var settings = Draft();
         var picker = new SaveFileDialog { Filter = "Server settings|*.json", FileName = "MonsterCore-settings.json" };
         if (picker.ShowDialog(this) != true) return;
-        if (string.Equals(picker.FileName, _store.FilePath, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Use Save to update the active settings file.");
-        SettingsStore.Write(picker.FileName, settings);
+        _profiles.Export(picker.FileName, settings);
     });
 
     private void BrowseClick(object sender, RoutedEventArgs e)

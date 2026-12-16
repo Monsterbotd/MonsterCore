@@ -232,6 +232,21 @@ using (var connected = new TcpClient())
     Check(Encoding.UTF8.GetString(bytes) == welcome, "Managed TCP greeting");
     try { await services.RestartAsync(tcp.Id, local with { Port = 0 }); throw new Exception("Invalid restart accepted"); }
     catch (InvalidDataException) { Check(tcp.IsRunning && tcp.ConnectionCount == 1, "Invalid restart preserves connections"); }
+    using (var occupied = new TcpListener(IPAddress.Loopback, 0))
+    {
+        occupied.Start();
+        int busyPort = ((IPEndPoint)occupied.LocalEndpoint).Port;
+        try
+        {
+            await services.RestartAsync(tcp.Id, local with { Port = busyPort }).WaitAsync(deadline.Token);
+            throw new Exception("Occupied restart port accepted");
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains(busyPort.ToString())) { }
+        Check(tcp.IsRunning && tcp.ConnectionCount == 1 && tcp.ActiveSettings == local,
+            "Occupied replacement port preserves original listener and client");
+        await connected.GetStream().WriteAsync(new byte[7], deadline.Token);
+        await WaitUntil(() => tcp.Statistics.Received == 7);
+    }
     await services.RestartAsync(tcp.Id, local with { MaxClients = 8 }).WaitAsync(deadline.Token);
     Check(await connected.GetStream().ReadAsync(bytes, deadline.Token) == 0 && tcp.ConnectionCount == 0 &&
         tcp.ActiveSettings?.MaxClients == 8 && other.IsRunning, "Restart drains only the selected service and applies settings");
@@ -239,6 +254,16 @@ using (var connected = new TcpClient())
     await reconnected.ConnectAsync(IPAddress.Loopback, testPort, deadline.Token);
     await reconnected.GetStream().ReadExactlyAsync(bytes, deadline.Token);
     Check(Encoding.UTF8.GetString(bytes) == welcome, "Restarted service accepts new clients");
+    using var replacement = new TcpListener(IPAddress.Loopback, 0);
+    replacement.Start();
+    int nextPort = ((IPEndPoint)replacement.LocalEndpoint).Port;
+    replacement.Stop();
+    await services.RestartAsync(tcp.Id, local with { Port = nextPort }).WaitAsync(deadline.Token);
+    using var migrated = new TcpClient();
+    await migrated.ConnectAsync(IPAddress.Loopback, nextPort, deadline.Token);
+    await migrated.GetStream().ReadExactlyAsync(bytes, deadline.Token);
+    Check(tcp.ActiveSettings?.Port == nextPort && Encoding.UTF8.GetString(bytes) == welcome &&
+        await reconnected.GetStream().ReadAsync(bytes, deadline.Token) == 0, "Successful port change drains old clients and accepts on new port");
     await services.StopAllAsync().WaitAsync(deadline.Token);
     Check(!tcp.IsRunning && !other.IsRunning && tcp.ActiveSettings == null, "Shutdown stops all managed services");
 }
@@ -270,6 +295,13 @@ try
     int secondPort = ((IPEndPoint)free.LocalEndpoint).Port;
     free.Stop();
     var second = profiles.Save(draft, draft.Current with { Port = secondPort, AutoStart = true, MaxClients = 1 });
+    foreach (var path in new[] { primary.FilePath, draft.FilePath })
+    {
+        try { profiles.Export(path, local with { Name = "Overwrite" }); throw new Exception("Export overwrote a profile"); }
+        catch (InvalidDataException) { }
+    }
+    Check(SettingsStore.Read(primary.FilePath) == primary.Current && SettingsStore.Read(draft.FilePath) == draft.Current,
+        "Settings export preserves primary and additional profiles");
     await profiles.StartAsync(second, draft.Current);
     using var a = new TcpClient();
     using var b = new TcpClient();
@@ -412,6 +444,20 @@ try
         "Removing a profile preserves app-session totals");
     Check(!File.Exists(draft.FilePath) && registry.Services.Single() == first.Server && File.Exists(primary.FilePath),
         "Removing a stopped profile preserves the primary server");
+
+    var invalidSession = await profiles.RunAllAsync(ServerAction.Start, _ => throw new InvalidDataException("Invalid session port"));
+    Check(invalidSession.Single().Error is InvalidDataException && profiles.Dashboard().FailedStarts == 1,
+        "Dashboard reports session input failures during Start All");
+    await profiles.StartAsync(first, primary.Current with { MaxClients = 17 });
+    profiles.Save(primary, primary.Current with { Description = "Description only" });
+    Check(!first.PendingNetwork && first.Server.ActiveSettings?.MaxClients == 17,
+        "Unrelated profile edits preserve temporary session limits");
+
+    var replacementStore = profiles.Draft();
+    var rotating = profiles.Save(replacementStore, replacementStore.Current with { Port = secondPort });
+    await profiles.StartAsync(rotating, replacementStore.Current);
+    await MultiServerCheck.RunAsync(profiles, first, rotating, welcome);
+    Check(true, "100 managed restarts preserve the other listener, client identity and aggregate counters");
 }
 finally
 {

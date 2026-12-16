@@ -1,11 +1,12 @@
-MonsterCore | 1.0.0 | Windows x64
+MonsterCore | Windows x64
 
 Extract the whole ZIP to a writable folder before launching. No separate .NET
 installation or administrator rights are required. These builds are unsigned.
 
-MonsterCore.exe opens the server. It uses the same saved profile as the
-development build, including auto-start. Close any other running instance
-first. For local testing choose Settings > Network > This PC only.
+MonsterCore.exe opens Dashboard. It uses the same profiles as the development
+build, including auto-start. Close any other running instance first.
+Open Services to select a server. For local testing choose Configure >
+Network > This PC only before starting it.
 This release has no authentication or TLS. Keep it on a trusted network.
 
 MonsterCore.TestClient.exe connects to the server. For testing on this PC
@@ -18,7 +19,8 @@ Both use a separate loopback listener. The main app can stay closed.
 A SKIP line means live connections could not be tested.
 To change the duration, run MonsterCore.Tests.exe --soak 60 for one hour.
 
-Settings are stored in %LOCALAPPDATA%\MonsterCore\settings.json.
+The primary profile is stored in %LOCALAPPDATA%\MonsterCore\settings.json.
+Additional profiles are stored under %LOCALAPPDATA%\MonsterCore\Services.
 The selected log folder may be shared with a previous installation.
 Use Logs > Folder to find it. Back up logs before removing the folder.
 SHA256SUMS.txt contains checksums for the packaged files.

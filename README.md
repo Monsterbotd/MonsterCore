@@ -128,7 +128,7 @@ Then start the app:
 dotnet run --project .\MonsterCore.App\MonsterCore.App.csproj
 ```
 
-## Dashboard
+## Per-server monitoring
 
 Overview shows one minute of MonsterCore process CPU, working-set RAM and TCP
 payload transfer rates. Performance expands the same history to 1, 5 or 10
@@ -142,8 +142,8 @@ The sidebar Settings button opens the saved profile.
 
 Open Settings in the main window. Save writes the profile to
 %LOCALAPPDATA%\MonsterCore\settings.json. Changes to the main window's port,
-limit, idle timeout and Debug checkbox are temporary. Saving the settings
-window reapplies the saved defaults. While the server is running, network
+limit, idle timeout and Debug checkbox are temporary. Editing a name or
+description preserves temporary network settings. While the server is running, network
 changes take effect on the next stop/start. Import and Defaults update the
 draft only. Export copies the current draft to a JSON file.
 
@@ -189,11 +189,11 @@ connections. A SKIP means the live test could not run. Failures exit nonzero.
 
 ## Test client
 
-Launch MonsterCore.App and click Start Server. In a separate terminal run
+Launch MonsterCore.App and choose Services, select a server and click Start. In a separate terminal run
 `dotnet run --project MonsterCore.TestClient`. Connect to 127.0.0.1 on port 42000.
 Choose 1 to 10 clients on loopback, or one client for another IP. The client
 shows combined session totals and individual connection events. Each connection
-receives MONSTERCORE/1.0.0 plus LF (18 bytes). Send to all writes UTF-8 plus LF
+receives MONSTERCORE/1.1.0 plus LF (18 bytes). Send to all writes UTF-8 plus LF
 to every active connection. Check Received on the server after a second.
 The server counts incoming data without echoing or saving it. Disconnect Selected
 on the server closes one client. Disconnect on the test client closes all.
@@ -206,8 +206,8 @@ By default files dated more than 14 days ago are removed on the first write of t
 Move logs you want to keep before cleaning build output. If file logging fails,
 look for a warning in the log panel. Debug adds Debug and Trace for this run.
 Select an exact level or search by text or short client ID. Copy uses selected
-rows or all matching rows. Clear removes in-memory history only. Export writes
-a text report of the last 1,000 events since launch or Clear regardless of filters.
+rows or all matching rows. Clear removes visible entries from memory only.
+Export writes visible events from the most recent 1,000 entries.
 Review IP addresses, paths and exceptions before sharing a report.
 
 ## Basic network test
@@ -225,7 +225,7 @@ $reader.ReadLine()
 Expected response:
 
 ```text
-MONSTERCORE/1.0.0
+MONSTERCORE/1.1.0
 ```
 
 Keep `$client` open and the UI should show one active connection. Close it with:

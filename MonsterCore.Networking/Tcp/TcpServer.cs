@@ -47,7 +47,13 @@ public sealed class TcpServer(ILogger logger) : IAsyncDisposable
     public Task StartAsync(int port, int limit, int idleSeconds, CancellationToken cancellationToken = default) =>
         StartAsync(BindAddress, port, limit, idleSeconds, cancellationToken);
 
-    public async Task StartAsync(IPAddress address, int port, int limit, int idleSeconds, CancellationToken cancellationToken = default)
+    public Task StartAsync(IPAddress address, int port, int limit, int idleSeconds, CancellationToken cancellationToken = default) =>
+        StartCoreAsync(address, port, limit, idleSeconds, false, cancellationToken);
+
+    public Task RestartAsync(IPAddress address, int port, int limit, int idleSeconds) =>
+        StartCoreAsync(address, port, limit, idleSeconds, true, default);
+
+    private async Task StartCoreAsync(IPAddress address, int port, int limit, int idleSeconds, bool restart, CancellationToken cancellationToken)
     {
         if (port is < 1 or > 65535) throw new ArgumentOutOfRangeException(nameof(port));
         if (limit is < 1 or > 10000) throw new ArgumentOutOfRangeException(nameof(limit));
@@ -56,7 +62,12 @@ public sealed class TcpServer(ILogger logger) : IAsyncDisposable
         await _lifetime.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (IsRunning) throw new InvalidOperationException("Server already running.");
+            if (restart != IsRunning)
+                throw new InvalidOperationException(restart ? "Server is stopped." : "Server already running.");
+            // A different port can be held before draining the old clients. Keep that
+            // exact listener, avoiding a race between a port check and a second bind.
+            bool samePort = restart && port == Port;
+            if (samePort) await StopCoreAsync().ConfigureAwait(false);
             var listener = new TcpListener(address, port);
             try { listener.Start(); }
             catch (SocketException ex)
@@ -70,6 +81,12 @@ public sealed class TcpServer(ILogger logger) : IAsyncDisposable
                     _ => $"Cannot listen on port {port}. {ex.Message}"
                 };
                 throw new InvalidOperationException(message, ex);
+            }
+
+            if (restart && !samePort)
+            {
+                try { await StopCoreAsync().ConfigureAwait(false); }
+                catch { listener.Dispose(); throw; }
             }
 
             // The previous pool is fully drained. Roll it forward only on successful bind.
@@ -93,28 +110,30 @@ public sealed class TcpServer(ILogger logger) : IAsyncDisposable
     public async Task StopAsync()
     {
         await _lifetime.WaitAsync().ConfigureAwait(false);
-        try
+        try { await StopCoreAsync().ConfigureAwait(false); }
+        finally { _lifetime.Release(); }
+    }
+
+    private async Task StopCoreAsync()
+    {
+        if (_listener == null) return;
+        logger.LogInformation("Stopping TCP server with {Count} active clients", ConnectionCount);
+        _stop!.Cancel();
+        _listener.Stop();
+        try { await _acceptLoop!.ConfigureAwait(false); }
+        finally
         {
-            if (_listener == null) return;
-            logger.LogInformation("Stopping TCP server with {Count} active clients", ConnectionCount);
-            _stop!.Cancel();
-            _listener.Stop();
-            try { await _acceptLoop!.ConfigureAwait(false); }
+            try { await _pool!.DrainAsync().ConfigureAwait(false); }
             finally
             {
-                try { await _pool!.DrainAsync().ConfigureAwait(false); }
-                finally
-                {
-                    _stop.Dispose();
-                    _stop = null;
-                    _listener = null;
-                    _acceptLoop = null;
-                    StartedAt = null;
-                }
+                _stop.Dispose();
+                _stop = null;
+                _listener = null;
+                _acceptLoop = null;
+                StartedAt = null;
             }
-            logger.LogInformation("TCP server stopped.");
         }
-        finally { _lifetime.Release(); }
+        logger.LogInformation("TCP server stopped.");
     }
 
     public bool DisconnectClient(Guid clientId) => _pool?.Disconnect(clientId) == true;

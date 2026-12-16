@@ -141,6 +141,15 @@ public sealed class TcpProfiles
     private static bool Conflicts(ServerSettings a, ServerSettings b) =>
         a.Port == b.Port && (a.Address == b.Address || a.Address == "0.0.0.0" || b.Address == "0.0.0.0");
 
+    public void Export(string path, ServerSettings settings)
+    {
+        var destination = Path.GetFullPath(path);
+        if (destination.Equals(Path.GetFullPath(Primary.Store.FilePath), StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(Path.GetDirectoryName(destination), Path.GetFullPath(_folder), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Export outside the active server profiles folder. Use Configure to edit a server.");
+        SettingsStore.Write(destination, settings);
+    }
+
     public TcpProfile Save(SettingsStore store, ServerSettings settings)
     {
         var match = _profiles.SingleOrDefault(p => p.Store == store);
@@ -148,11 +157,12 @@ public sealed class TcpProfiles
             !Guid.TryParseExact(Path.GetFileNameWithoutExtension(store.FilePath), "N", out _) || File.Exists(store.FilePath)))
             throw new InvalidOperationException("Create a new service draft before saving.");
         Validate(settings, match);
+        bool networkChanged = !store.Current.HasSameNetwork(settings);
         store.Save(settings);
         var profile = match ?? Register(store, Path.GetFileNameWithoutExtension(store.FilePath));
-        profile.PendingNetwork = profile.Server.ActiveSettings is { } active &&
-            (active.Address != settings.Address || active.Port != settings.Port ||
-             active.MaxClients != settings.MaxClients || active.IdleSeconds != settings.IdleSeconds);
+        // Saving a name or logging preference must not replace a temporary session override.
+        if (networkChanged)
+            profile.PendingNetwork = profile.Server.ActiveSettings is { } active && !active.HasSameNetwork(settings);
         return profile;
     }
 
@@ -227,6 +237,7 @@ public sealed class TcpProfiles
             }
             catch (Exception ex)
             {
+                if (action == ServerAction.Start) profile.StartError = ex.Message;
                 profile.Logger.LogError(ex, "{Action} failed for {Name}", action, profile.Store.Current.Name);
                 results.Add(new(profile, ex));
             }

@@ -8,6 +8,11 @@ public interface IManagedService
     void ValidateStart(ServerSettings settings);
     Task StartAsync(ServerSettings settings);
     Task StopAsync();
+    async Task RestartAsync(ServerSettings settings)
+    {
+        await StopAsync().ConfigureAwait(false);
+        await StartAsync(settings).ConfigureAwait(false);
+    }
 }
 
 public sealed class ServiceManager(IEnumerable<IManagedService> services)
@@ -53,8 +58,7 @@ public sealed class ServiceManager(IEnumerable<IManagedService> services)
             if (!service.IsRunning) throw new InvalidOperationException("Start the service before restarting it.");
             // Reject invalid settings before dropping any live connections.
             service.ValidateStart(settings);
-            await service.StopAsync().ConfigureAwait(false);
-            await service.StartAsync(settings).ConfigureAwait(false);
+            await service.RestartAsync(settings).ConfigureAwait(false);
         }, token);
 
     public Task StopAllAsync() => Task.WhenAll(_entries.Keys.Select(StopAsync));

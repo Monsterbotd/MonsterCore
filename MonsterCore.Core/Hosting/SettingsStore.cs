@@ -23,6 +23,9 @@ public sealed record ServerSettings
     public int RetentionDays { get; init; } = 14;
     public string LogFolder { get; init; } = Path.Combine(AppContext.BaseDirectory, "Logs");
 
+    public bool HasSameNetwork(ServerSettings other) => Address == other.Address && Port == other.Port
+        && MaxClients == other.MaxClients && IdleSeconds == other.IdleSeconds;
+
     public void Validate()
     {
         if (string.IsNullOrWhiteSpace(Name) || Name.Length > 64 || Name.Any(char.IsControl))

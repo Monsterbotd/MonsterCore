@@ -46,8 +46,19 @@ public sealed class ServerManager : IManagedService
 
     public async Task StopAsync()
     {
-        await _tcpServer.StopAsync().ConfigureAwait(false);
-        ActiveSettings = null;
+        try { await _tcpServer.StopAsync().ConfigureAwait(false); }
+        finally { if (!IsRunning) ActiveSettings = null; }
+    }
+
+    async Task IManagedService.RestartAsync(ServerSettings settings)
+    {
+        try
+        {
+            await _tcpServer.RestartAsync(IPAddress.Parse(settings.Address), settings.Port,
+                settings.MaxClients, settings.IdleSeconds).ConfigureAwait(false);
+            ActiveSettings = settings;
+        }
+        finally { if (!IsRunning) ActiveSettings = null; }
     }
 
     public bool DisconnectClient(Guid clientId) => _tcpServer.DisconnectClient(clientId);

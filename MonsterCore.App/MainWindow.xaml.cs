@@ -74,14 +74,14 @@ public partial class MainWindow : Window
         LocalIpText.ToolTip = $"Listener address: {s.Address}";
     }
 
-    private void ApplySettings()
+    private void ApplySettings(bool syncNetwork = true)
     {
         var s = _store.Current;
         NameText.Text = s.Name;
         UpdateTitle();
         Subtitle.Text = $"{(s.Description.Length == 0 ? "Local server management" : s.Description)}";
         Subtitle.ToolTip = Subtitle.Text;
-        SyncNetworkFields(_serverManager.ActiveSettings ?? s);
+        if (syncNetwork) SyncNetworkFields(_serverManager.ActiveSettings ?? s);
     }
 
     private void ApplyAppSettings()
@@ -130,9 +130,11 @@ public partial class MainWindow : Window
 
     private void EditService(TcpProfile? profile)
     {
+        var previous = profile?.Store.Current;
         var dialog = new SettingsWindow(_profiles, profile?.Store ?? _profiles.Draft(), profile?.Server.IsRunning == true) { Owner = this };
         if (dialog.ShowDialog() != true || dialog.Saved is not { } saved) return;
-        _sessionFields.Remove(saved);
+        bool networkChanged = previous == null || !previous.HasSameNetwork(saved.Store.Current);
+        if (networkChanged) _sessionFields.Remove(saved);
         if (profile == null)
         {
             var row = new ServiceRow(saved);
@@ -141,7 +143,7 @@ public partial class MainWindow : Window
             ServiceList.ScrollIntoView(row);
         }
         if (saved == _profiles.Primary) ApplyAppSettings();
-        if (saved == _selected) ApplySettings();
+        if (saved == _selected) ApplySettings(networkChanged);
         saved.Logger.LogInformation("Saved settings for {Server}", saved.Store.Current.Name);
         UpdateServerFilter();
         RefreshStatus();
