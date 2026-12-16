@@ -39,9 +39,10 @@ public sealed class DiagnosticLog : ILoggerProvider
         DebugMode = settings.DebugMode;
     }
 
-    public ILogger CreateLogger(string categoryName) => new Logger(this, categoryName);
+    public ILogger CreateLogger(string categoryName) => new Logger(this, () => categoryName);
+    public ILogger CreateServiceLogger(SettingsStore profile) => new Logger(this, () => $"TCP · {profile.Current.Name}");
 
-    private sealed class Logger(DiagnosticLog owner, string category) : ILogger
+    private sealed class Logger(DiagnosticLog owner, Func<string> category) : ILogger
     {
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel level) => level != LogLevel.None &&
@@ -52,7 +53,7 @@ public sealed class DiagnosticLog : ILoggerProvider
             if (!IsEnabled(level)) return;
             var message = formatter(state, exception);
             if (exception != null) message += Environment.NewLine + exception;
-            owner.Append(new(DateTimeOffset.Now, level, category, message));
+            owner.Append(new(DateTimeOffset.Now, level, category(), message));
         }
     }
 

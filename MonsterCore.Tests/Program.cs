@@ -243,6 +243,67 @@ using (var connected = new TcpClient())
     Check(!tcp.IsRunning && !other.IsRunning && tcp.ActiveSettings == null, "Shutdown stops all managed services");
 }
 
+var sandbox = Directory.CreateTempSubdirectory("MonsterCoreProfiles-");
+var registry = new ServiceManager([]);
+try
+{
+    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+    var primary = new SettingsStore(Path.Combine(sandbox.FullName, "settings.json"));
+    primary.Save(local);
+    var profiles = new TcpProfiles(primary, registry, _ => log);
+    var first = profiles.Primary;
+    await profiles.StartAsync(first, local);
+    var draft = profiles.Draft();
+    Check(!File.Exists(draft.FilePath) && !draft.Current.AutoStart && draft.Current.Address == "127.0.0.1",
+        "New service drafts are local, stopped and unsaved");
+    foreach (var invalid in new[] { draft.Current with { Name = local.Name.ToLowerInvariant() },
+        draft.Current with { Address = "0.0.0.0", Port = testPort } })
+    {
+        try { profiles.Save(draft, invalid); throw new Exception("Conflicting profile saved"); }
+        catch (InvalidDataException) { }
+    }
+    Check(profiles.All.Count == 1 && !File.Exists(draft.FilePath), "Duplicate names and overlapping bindings rejected");
+    using var free = new TcpListener(IPAddress.Loopback, 0);
+    free.Start();
+    int secondPort = ((IPEndPoint)free.LocalEndpoint).Port;
+    free.Stop();
+    var second = profiles.Save(draft, draft.Current with { Port = secondPort, AutoStart = true });
+    await profiles.StartAsync(second, draft.Current);
+    using var a = new TcpClient();
+    using var b = new TcpClient();
+    await a.ConnectAsync(IPAddress.Loopback, testPort, deadline.Token);
+    await b.ConnectAsync(IPAddress.Loopback, secondPort, deadline.Token);
+    var buffer = new byte[welcomeBytes];
+    await a.GetStream().ReadExactlyAsync(buffer, deadline.Token);
+    await b.GetStream().ReadExactlyAsync(buffer, deadline.Token);
+    Check(first.Server.ConnectionCount == 1 && second.Server.ConnectionCount == 1, "Two live TCP profiles track separate clients");
+    try { profiles.Remove(second); throw new Exception("Removed running service"); }
+    catch (InvalidOperationException) { Check(File.Exists(draft.FilePath), "Running profile cannot be removed"); }
+    profiles.Save(draft, draft.Current with { Name = "Second listener", MaxClients = 3 });
+    Check(second.PendingNetwork && second.Server.ActiveSettings?.MaxClients == 100, "Saved changes wait for restart");
+    await profiles.RestartAsync(second).WaitAsync(deadline.Token);
+    Check(await b.GetStream().ReadAsync(buffer, deadline.Token) == 0 && second.Server.ActiveSettings?.MaxClients == 3,
+        "Only restarted listener disconnects its client");
+    await a.GetStream().WriteAsync(new byte[17], deadline.Token);
+    await WaitUntil(() => first.Server.Statistics.Received == 17);
+    Check(second.Server.Statistics.Received == 0 && first.Server.ConnectionCount == 1, "Other listener stays connected with independent traffic totals");
+    await profiles.StopAsync(second);
+    await a.GetStream().WriteAsync(new byte[2], deadline.Token);
+    await WaitUntil(() => first.Server.Statistics.Received == 19);
+    Check(first.Server.IsRunning && !second.Server.IsRunning, "Stopping one listener preserves the other");
+    var restored = new TcpProfiles(primary, new ServiceManager([]), _ => log);
+    Check(restored.All.Count == 2 && restored.All[1].Server.Id == second.Server.Id &&
+        restored.All[1].Store.Current == draft.Current, "Service identity, configuration and auto-start survive reload");
+    profiles.Remove(second);
+    Check(!File.Exists(draft.FilePath) && registry.Services.Single() == first.Server && File.Exists(primary.FilePath),
+        "Removing a stopped profile preserves the primary server");
+}
+finally
+{
+    await registry.StopAllAsync();
+    sandbox.Delete(recursive: true);
+}
+
 sealed class TestService : IManagedService
 {
     public string Id => "test";

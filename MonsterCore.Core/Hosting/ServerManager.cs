@@ -10,13 +10,14 @@ public sealed record BindingChoice(string Address, string Label);
 
 public sealed class ServerManager : IManagedService
 {
-    public string Id => "tcp";
+    public string Id { get; }
     public string DisplayName => "TCP Server";
     public ServerSettings? ActiveSettings { get; private set; }
     private readonly TcpServer _tcpServer;
 
-    public ServerManager(TcpServer tcpServer)
+    public ServerManager(TcpServer tcpServer, string id = "tcp")
     {
+        Id = id;
         _tcpServer = tcpServer;
         _tcpServer.ClientConnected += (_, client) => ClientConnected?.Invoke(this, client);
         _tcpServer.ClientDisconnected += (_, client) => ClientDisconnected?.Invoke(this, client);

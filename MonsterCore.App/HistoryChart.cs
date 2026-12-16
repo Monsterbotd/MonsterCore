@@ -18,6 +18,12 @@ public sealed class HistoryChart : FrameworkElement
     private static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(158, 175, 199));
     private static readonly Typeface Font = new("Segoe UI");
 
+    public void Clear()
+    {
+        _history.Clear();
+        InvalidateVisual();
+    }
+
     public void Add(double time, double value, double secondary = 0)
     {
         _history.Enqueue(new(time, value, secondary));

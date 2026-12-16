@@ -18,8 +18,27 @@ public sealed class ServiceManager(IEnumerable<IManagedService> services)
         public SemaphoreSlim Gate { get; } = new(1, 1);
     }
 
-    private readonly Dictionary<string, Entry> _entries = services.ToDictionary(
-        s => s.Id, s => new Entry(s), StringComparer.OrdinalIgnoreCase);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Entry> _entries =
+        new(services.Select(s => KeyValuePair.Create(s.Id, new Entry(s))), StringComparer.OrdinalIgnoreCase);
+
+    public void Register(IManagedService service)
+    {
+        if (!_entries.TryAdd(service.Id, new Entry(service)))
+            throw new ArgumentException($"Duplicate service ID: {service.Id}");
+    }
+
+    internal void RemoveStopped(string id, Action removeProfile)
+    {
+        var entry = _entries[id];
+        if (!entry.Gate.Wait(0)) throw new InvalidOperationException("Service is busy.");
+        try
+        {
+            if (entry.Service.IsRunning) throw new InvalidOperationException("Stop this service before removing it.");
+            removeProfile();
+            _entries.TryRemove(id, out _);
+        }
+        finally { entry.Gate.Release(); }
+    }
 
     public IEnumerable<IManagedService> Services => _entries.Values.Select(e => e.Service);
 
@@ -45,7 +64,12 @@ public sealed class ServiceManager(IEnumerable<IManagedService> services)
     {
         var entry = _entries[id];
         await entry.Gate.WaitAsync(token).ConfigureAwait(false);
-        try { await operation(entry.Service).ConfigureAwait(false); }
+        try
+        {
+            if (!_entries.TryGetValue(id, out var current) || current != entry)
+                throw new InvalidOperationException("This service was removed.");
+            await operation(entry.Service).ConfigureAwait(false);
+        }
         finally { entry.Gate.Release(); }
     }
 }

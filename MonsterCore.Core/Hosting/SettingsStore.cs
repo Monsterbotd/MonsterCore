@@ -44,7 +44,7 @@ public sealed record ServerSettings
     }
 }
 
-public sealed class SettingsStore(string filePath)
+public sealed class SettingsStore(string filePath, ServerSettings? initial = null)
 {
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -54,7 +54,7 @@ public sealed class SettingsStore(string filePath)
     };
 
     public string FilePath { get; } = filePath;
-    public ServerSettings Current { get; private set; } = new();
+    public ServerSettings Current { get; private set; } = initial ?? new();
     public string? Warning { get; private set; }
 
     public static ServerSettings Read(string path)

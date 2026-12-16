@@ -38,7 +38,7 @@
   <Border Width="218" DockPanel.Dock="Left" Background="#101929" BorderBrush="#253348" BorderThickness="0,0,1,0" Padding="14,22">
    <DockPanel>
     <StackPanel DockPanel.Dock="Bottom">
-     <Button x:Name="SettingsButton" Content="Settings" Click="SettingsClick" HorizontalAlignment="Stretch" Margin="0,0,0,14"/>
+     <Button x:Name="SettingsButton" Content="Settings" Click="SettingsClick" ToolTip="Application, logging and primary server settings" HorizontalAlignment="Stretch" Margin="0,0,0,14"/>
      <TextBlock x:Name="VersionText" HorizontalAlignment="Center" Style="{StaticResource Caption}"/>
     </StackPanel>
     <StackPanel>
@@ -73,13 +73,44 @@
    </DockPanel>
    <Grid>
     <StackPanel x:Name="ServicesPage" Visibility="Collapsed">
+     <DockPanel Margin="0,0,0,10">
+      <Button DockPanel.Dock="Right" Content="+ Add TCP server" Click="AddService" Margin="0" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
+      <TextBlock x:Name="ServiceSummary" Style="{StaticResource Heading}"/>
+     </DockPanel>
+     <ListBox x:Name="ServiceList" MaxHeight="176" Margin="0,0,0,14" Background="Transparent" BorderThickness="0"
+              ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="SelectService"
+              IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}">
+      <ListBox.ItemContainerStyle>
+       <Style TargetType="ListBoxItem">
+        <Setter Property="Template">
+         <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+           <Border x:Name="Row" Background="#171F30" BorderBrush="#29364B" BorderThickness="1" CornerRadius="7" Margin="0,0,0,4" Padding="12,9">
+            <Grid>
+             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="202"/><ColumnDefinition Width="100"/><ColumnDefinition Width="95"/></Grid.ColumnDefinitions>
+             <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Foreground="#F1F5FD" FontWeight="SemiBold"/>
+             <TextBlock Grid.Column="1" Text="{Binding Endpoint}" Foreground="#A6B7CD" FontFamily="Consolas"/>
+             <TextBlock Grid.Column="2" Text="{Binding Clients}" Foreground="#A6B7CD"/>
+             <TextBlock Grid.Column="3" Text="{Binding State}" Foreground="{Binding Tint}" HorizontalAlignment="Right"/>
+            </Grid>
+           </Border>
+           <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#21314B"/></Trigger>
+            <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="BorderBrush" Value="#53E4C2"/><Setter TargetName="Row" Property="Background" Value="#153338"/></Trigger>
+           </ControlTemplate.Triggers>
+          </ControlTemplate>
+         </Setter.Value>
+        </Setter>
+       </Style>
+      </ListBox.ItemContainerStyle>
+     </ListBox>
      <Border Style="{StaticResource Panel}">
       <StackPanel>
        <DockPanel>
         <Border DockPanel.Dock="Right" CornerRadius="12" Background="#0D1320" Padding="12,5">
          <TextBlock x:Name="ServiceState" FontWeight="SemiBold"/>
         </Border>
-        <TextBlock x:Name="ServiceName" Style="{StaticResource Heading}"/>
+        <TextBlock x:Name="ServiceName" TextTrimming="CharacterEllipsis" Style="{StaticResource Heading}"/>
        </DockPanel>
        <TextBlock x:Name="ServiceEndpoint" FontFamily="Consolas" Foreground="#8AB8FF" Margin="0,6,0,18"/>
        <UniformGrid Columns="4">
@@ -93,7 +124,8 @@
        <StackPanel Orientation="Horizontal">
         <Button x:Name="ServiceToggle" Click="StartStopButton_Click" Width="100" Background="#53E4C2" Foreground="#0D1922"/>
         <Button x:Name="RestartButton" Click="RestartClick" Content="Restart" Margin="10,0" ToolTip="Disconnect clients and restart the TCP listener"/>
-        <Button Content="Configure" Click="SettingsClick" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
+        <Button Content="Configure" Click="ConfigureService" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
+        <Button x:Name="RemoveButton" Content="Remove" Foreground="#FFABA1" Click="RemoveService" ToolTip="Only stopped, additional servers can be removed."/>
        </StackPanel>
       </StackPanel>
      </Border>

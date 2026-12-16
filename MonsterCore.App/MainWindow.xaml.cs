@@ -16,7 +16,13 @@ namespace MonsterCore.App;
 
 public partial class MainWindow : Window
 {
-    private readonly ServerManager _serverManager;
+    private readonly TcpProfiles _profiles;
+    private TcpProfile _selected;
+    private ServerManager _serverManager => _selected.Server;
+    private SettingsStore _store => _selected.Store;
+    private ServerSettings AppSettings => _profiles.Primary.Store.Current;
+    private readonly ObservableCollection<ServiceRow> _rows = [];
+    private readonly Dictionary<TcpProfile, (string Port, string Limit, string Idle)> _sessionFields = [];
     private readonly ServiceManager _services;
     private readonly ObservableCollection<ClientRow> _connections = new();
     private readonly DispatcherTimer _uiTimer;
@@ -25,25 +31,27 @@ public partial class MainWindow : Window
     private readonly ILogger<MainWindow> _logger;
     private long _revision = -1;
 
-    private readonly SettingsStore _store;
     private System.Windows.Forms.NotifyIcon? _tray;
     private bool _applying;
 
-    public MainWindow(ServerManager serverManager, ServiceManager services, DiagnosticLog log, ILogger<MainWindow> logger, SettingsStore store)
+    public MainWindow(TcpProfiles profiles, ServiceManager services, DiagnosticLog log, ILogger<MainWindow> logger)
     {
-        _store = store;
+        _profiles = profiles;
+        _selected = profiles.Primary;
         _log = log;
         _logger = logger;
         InitializeComponent();
         _services = services;
-        ServiceName.Text = serverManager.DisplayName;
         var version = typeof(MainWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         VersionText.Text = $"MonsterCore    v{version?.Split('+')[0]}";
         LevelFilter.ItemsSource = new[] { "All levels", "Trace", "Debug", "Information", "Warning", "Error", "Critical" };
         LevelFilter.SelectedIndex = 0;
-        _serverManager = serverManager;
+        foreach (var profile in profiles.All) _rows.Add(new ServiceRow(profile));
+        ServiceList.ItemsSource = _rows;
+        ServiceList.SelectedIndex = 0;
 
         ConnectionsGrid.ItemsSource = _connections;
+        ApplyAppSettings();
         ApplySettings();
         Loaded += OnFirstLoad;
 
@@ -72,7 +80,12 @@ public partial class MainWindow : Window
         Title = s.Name == "MonsterCore" ? s.Name : $"{s.Name} | MonsterCore";
         Subtitle.Text = $"{(s.Description.Length == 0 ? "Local server management" : s.Description)}";
         Subtitle.ToolTip = Subtitle.Text;
-        if (!_serverManager.IsRunning) SyncNetworkFields(s);
+        SyncNetworkFields(_serverManager.ActiveSettings ?? s);
+    }
+
+    private void ApplyAppSettings()
+    {
+        var s = AppSettings;
         _applying = true;
         _log.Configure(s);
         DebugToggle.IsChecked = s.DebugMode;
@@ -88,32 +101,89 @@ public partial class MainWindow : Window
             MessageBox.Show(this, warning, "Settings recovery", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        if (_store.Current.AutoStart)
+        var warnings = _profiles.Warnings.ToList();
+        IsEnabled = false;
+        StartStopButton.IsEnabled = false;
+        try
         {
-            await ToggleServerAsync();
-            if (!_serverManager.IsRunning) return;
+            foreach (var profile in _profiles.All.Where(p => p.Store.Current.AutoStart))
+            {
+                try { await _profiles.StartAsync(profile, profile.Store.Current); }
+                catch (Exception ex) { warnings.Add($"{profile.Store.Current.Name}: {ex.Message}"); }
+            }
         }
-        if (_store.Current.StartMinimized) WindowState = WindowState.Minimized;
+        finally
+        {
+            IsEnabled = StartStopButton.IsEnabled = true;
+            RefreshStatus();
+        }
+        if (warnings.Count != 0)
+        {
+            var message = string.Join(Environment.NewLine, warnings);
+            _logger.LogWarning("{Warnings}", message);
+            MessageBox.Show(this, message, "Service startup", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        else if (AppSettings.StartMinimized) WindowState = WindowState.Minimized;
     }
 
-    private bool _pendingNetwork;
-    private void SettingsClick(object sender, RoutedEventArgs e)
+    private void SettingsClick(object sender, RoutedEventArgs e) => EditService(_profiles.Primary);
+    private void ConfigureService(object sender, RoutedEventArgs e) => EditService(_selected);
+    private void AddService(object sender, RoutedEventArgs e) => EditService(null);
+
+    private void EditService(TcpProfile? profile)
     {
-        var dialog = new SettingsWindow(_store, _serverManager.IsRunning) { Owner = this };
-        if (dialog.ShowDialog() != true) return;
-        var saved = _store.Current;
-        _pendingNetwork = _serverManager.ActiveSettings is { } active &&
-            (active.Address != saved.Address || active.Port != saved.Port ||
-             active.MaxClients != saved.MaxClients || active.IdleSeconds != saved.IdleSeconds);
+        var dialog = new SettingsWindow(_profiles, profile?.Store ?? _profiles.Draft(), profile?.Server.IsRunning == true) { Owner = this };
+        if (dialog.ShowDialog() != true || dialog.Saved is not { } saved) return;
+        _sessionFields.Remove(saved);
+        if (profile == null)
+        {
+            var row = new ServiceRow(saved);
+            _rows.Add(row);
+            ServiceList.SelectedItem = row;
+            ServiceList.ScrollIntoView(row);
+        }
+        if (saved == _profiles.Primary) ApplyAppSettings();
+        if (saved == _selected) ApplySettings();
+        _logger.LogInformation("Saved settings for {Server} ({Id})", saved.Store.Current.Name, saved.Server.Id);
+        RefreshStatus();
+    }
+
+    private void SelectService(object sender, SelectionChangedEventArgs e)
+    {
+        if (ServiceList.SelectedItem is not ServiceRow row || row.Profile == _selected) return;
+        if (!_serverManager.IsRunning)
+            _sessionFields[_selected] = (PortTextBox.Text, LimitBox.Text, IdleBox.Text);
+        _selected = row.Profile;
         ApplySettings();
-        _logger.LogInformation("Saved settings for {Server}", _store.Current.Name);
+        if (!_serverManager.IsRunning && _sessionFields.Remove(_selected, out var fields))
+            (PortTextBox.Text, LimitBox.Text, IdleBox.Text) = fields;
+        _connections.Clear();
+        NetworkChart.Clear();
+        _lastRx = _serverManager.Statistics.Received;
+        _lastTx = _serverManager.Statistics.Sent;
+        _rxRate = _txRate = 0;
+        _lastNetwork = Stopwatch.GetTimestamp();
+        RefreshStatus();
+    }
+
+    private void RemoveService(object sender, RoutedEventArgs e)
+    {
+        if (_serverManager.IsRunning || _selected == _profiles.Primary) return;
+        if (MessageBox.Show(this, $"Remove {_store.Current.Name} and delete its saved settings?",
+            "Remove TCP server", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        var row = (ServiceRow)ServiceList.SelectedItem;
+        try { _profiles.Remove(row.Profile); }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Remove failed"); return; }
+        ServiceList.SelectedIndex = 0;
+        _sessionFields.Remove(row.Profile);
+        _rows.Remove(row);
         RefreshStatus();
     }
 
     protected override void OnStateChanged(EventArgs e)
     {
         base.OnStateChanged(e);
-        if (WindowState != WindowState.Minimized || !_store.Current.MinimizeToTray || _closing) return;
+        if (WindowState != WindowState.Minimized || !AppSettings.MinimizeToTray || _closing) return;
         if (_tray == null)
         {
             _tray = new System.Windows.Forms.NotifyIcon
@@ -139,7 +209,7 @@ public partial class MainWindow : Window
     {
         if (!_serverManager.IsRunning) return;
         if (_serverManager.ConnectionCount > 0 && MessageBox.Show(this,
-            $"Restart TCP Server and disconnect {_serverManager.ConnectionCount} client(s)?",
+            $"Restart {_store.Current.Name} and disconnect {_serverManager.ConnectionCount} client(s)?",
             "Restart service", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         await ToggleServerAsync(restart: true);
     }
@@ -147,27 +217,22 @@ public partial class MainWindow : Window
     private async Task ToggleServerAsync(bool restart = false)
     {
         if (!StartStopButton.IsEnabled || _closing) return;
-        StartStopButton.IsEnabled = SettingsButton.IsEnabled = ServiceToggle.IsEnabled = RestartButton.IsEnabled = false;
+        StartStopButton.IsEnabled = SettingsButton.IsEnabled = ServiceToggle.IsEnabled = RestartButton.IsEnabled = RemoveButton.IsEnabled = false;
 
         try
         {
             if (restart)
             {
-                var next = _pendingNetwork ? _store.Current : _serverManager.ActiveSettings!;
-                await _services.RestartAsync(_serverManager.Id, next);
-                if (_pendingNetwork) SyncNetworkFields(next);
-                _pendingNetwork = false;
+                await _profiles.RestartAsync(_selected);
+                SyncNetworkFields(_serverManager.ActiveSettings!);
                 _lastRx = _lastTx = 0;
                 _lastNetwork = Stopwatch.GetTimestamp();
             }
             else if (_serverManager.IsRunning)
             {
-                await _services.StopAsync(_serverManager.Id);
-                if (_pendingNetwork)
-                {
-                    ApplySettings();
-                    _pendingNetwork = false;
-                }
+                bool pending = _selected.PendingNetwork;
+                await _profiles.StopAsync(_selected);
+                if (pending) ApplySettings();
             }
             else
             {
@@ -187,7 +252,7 @@ public partial class MainWindow : Window
                 }
 
                 var settings = _store.Current with { Port = port, MaxClients = limit, IdleSeconds = idle };
-                await _services.StartAsync(_serverManager.Id, settings);
+                await _profiles.StartAsync(_selected, settings);
                 if (settings.Address == "0.0.0.0") LocalIpText.Text = ServerManager.GetPrimaryLocalIpv4Address();
                 _lastRx = _lastTx = 0;
                 _lastNetwork = Stopwatch.GetTimestamp();
@@ -195,11 +260,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            if (!_serverManager.IsRunning && _pendingNetwork)
-            {
-                SyncNetworkFields(_store.Current);
-                _pendingNetwork = false;
-            }
+            if (!_serverManager.IsRunning && restart) SyncNetworkFields(_store.Current);
             _logger.LogError(ex, "Server operation failed");
             MessageBox.Show(ex.Message, "Server error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
@@ -375,8 +436,12 @@ public partial class MainWindow : Window
 
     private void RefreshService()
     {
+        foreach (var row in _rows) row.Refresh();
+        ServiceSummary.Text = $"TCP servers    ·    {_profiles.All.Count(p => p.Server.IsRunning)} of {_profiles.All.Count} running";
+        ServiceName.Text = _store.Current.Name;
         var active = _serverManager.ActiveSettings;
         bool running = _serverManager.IsRunning;
+        RemoveButton.IsEnabled = !running && _selected != _profiles.Primary && StartStopButton.IsEnabled;
         ServiceState.Text = running ? "Running" : "Stopped";
         ServiceState.Foreground = running ? Brushes.MediumAquamarine : Brushes.LightSlateGray;
         ServiceToggle.Content = running ? "Stop" : "Start";
@@ -387,7 +452,7 @@ public partial class MainWindow : Window
         string idle = active?.IdleSeconds.ToString() ?? IdleBox.Text;
         ServiceTimeout.Text = idle == "0" ? "Off" : $"{idle} s";
         ServiceAuto.Text = _store.Current.AutoStart ? "On" : "Off";
-        ServiceHint.Text = _pendingNetwork ? $"Restart to apply saved network settings ({_store.Current.Address}:{_store.Current.Port})."
+        ServiceHint.Text = _selected.PendingNetwork ? $"Restart to apply saved network settings ({_store.Current.Address}:{_store.Current.Port})."
             : running ? "Restarting disconnects all clients and resets session counters."
             : "Start uses the session controls on Overview. Use Configure to save defaults.";
     }
@@ -455,8 +520,9 @@ public partial class MainWindow : Window
         if (_canClose || e.Cancel) return;
         e.Cancel = true;
         if (_closing || !StartStopButton.IsEnabled) return;
-        if (_store.Current.ConfirmExit && _serverManager.IsRunning &&
-            MessageBox.Show(this, $"Stop the server and disconnect {_serverManager.ConnectionCount} client(s)?",
+        var running = _profiles.All.Where(p => p.Server.IsRunning).ToArray();
+        if (AppSettings.ConfirmExit && running.Length > 0 &&
+            MessageBox.Show(this, $"Stop {running.Length} server(s) and disconnect {running.Sum(p => p.Server.ConnectionCount)} client(s)?",
                 "Close MonsterCore", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
         _closing = true;
@@ -469,6 +535,19 @@ public partial class MainWindow : Window
         _logger.LogInformation("Closing MonsterCore");
         _canClose = true;
         Close();
+    }
+
+    private sealed class ServiceRow(TcpProfile profile) : INotifyPropertyChanged
+    {
+        public TcpProfile Profile => profile;
+        public string Name => profile.Store.Current.Name;
+        public string Endpoint => $"{Settings.Address}:{Settings.Port}";
+        private ServerSettings Settings => profile.Server.ActiveSettings ?? profile.Store.Current;
+        public string Clients => profile.Server.ConnectionCount == 1 ? "1 client" : $"{profile.Server.ConnectionCount} clients";
+        public string State => profile.Server.IsRunning ? "Running" : "Stopped";
+        public Brush Tint => profile.Server.IsRunning ? Brushes.MediumAquamarine : Brushes.LightSlateGray;
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public void Refresh() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
     }
 
     private sealed class ClientRow : INotifyPropertyChanged

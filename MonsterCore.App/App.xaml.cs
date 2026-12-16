@@ -4,7 +4,6 @@ using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using MonsterCore.Core.Hosting;
-using MonsterCore.Networking.Tcp;
 
 namespace MonsterCore.App;
 
@@ -26,10 +25,9 @@ public partial class App : Application
         builder.Services.AddSingleton(settings);
         builder.Services.AddSingleton<DiagnosticLog>();
         builder.Services.AddSingleton<ILoggerProvider>(sp => sp.GetRequiredService<DiagnosticLog>());
-        builder.Services.AddSingleton<TcpServer>();
-        builder.Services.AddSingleton<ServerManager>();
-        builder.Services.AddSingleton<IManagedService>(sp => sp.GetRequiredService<ServerManager>());
         builder.Services.AddSingleton<ServiceManager>();
+        builder.Services.AddSingleton(sp => new TcpProfiles(settings, sp.GetRequiredService<ServiceManager>(),
+            sp.GetRequiredService<DiagnosticLog>().CreateServiceLogger));
         builder.Services.AddSingleton<MainWindow>();
 
         _host = builder.Build();

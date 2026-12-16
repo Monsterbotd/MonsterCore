@@ -4,6 +4,9 @@
 
 ### Added
 
+- Create and manage multiple named TCP servers. Each has its own address, port, connection limit, idle timeout and startup preference.
+- Select a server to inspect its clients, counters and network traffic. Shared logs identify each server by name.
+- New profiles default to local-only connections. MonsterCore checks for duplicate names and overlapping addresses and ports before saving.
 - The Services page shows the TCP listener's address, port, client limit, uptime, idle timeout and startup preference.
 - Start, stop or restart TCP from Services. Restart applies pending network settings and asks for confirmation when clients are connected.
 - The TCP greeting for development builds is now `MONSTERCORE/1.1.0`.

@@ -1,4 +1,4 @@
-# MonsterCore v1.0.0
+# MonsterCore 1.1.0 (development)
 
 [Changelog](CHANGELOG.md) · [Download MonsterCore 1.0.0](https://github.com/Monsterbotd/ServerHost/releases/tag/1.0.0)
 
@@ -10,6 +10,22 @@ startup. The original profile remains untouched. The TCP greeting now begins
 with MONSTERCORE. Clients that validate the previous greeting need updating.
 
 <img width="1196" height="809" alt="Screenshot 2026-12-15 193318" src="https://github.com/user-attachments/assets/ac57691b-2eaf-4fa9-8b3e-a6ca4f8c2f61" />
+
+## Running multiple TCP servers
+
+Open **Services → Add TCP server**. Give the server a unique name, check the
+address and port under **Network**, then choose **Create**. Select the new
+row and click **Start**. Added servers default to **This PC only** and have
+automatic startup turned off. The original server keeps its saved settings.
+
+Selecting a row switches Overview, Clients and network traffic to that server.
+CPU and memory describe the whole application. Logs include the server name.
+Use **Configure** to save changes for the selected server. **Settings** in the
+sidebar controls the primary server, logging and application preferences.
+
+Additional profiles live in `%LOCALAPPDATA%\MonsterCore\Services`. Stop an
+additional server before removing its profile. Closing MonsterCore stops all
+running listeners. The 1.0.0 download above hosts only the primary server.
 
 ## Current features
 

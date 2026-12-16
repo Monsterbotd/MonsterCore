@@ -11,14 +11,30 @@ public partial class SettingsWindow : Window
     private readonly SettingsStore _store;
     private readonly List<BindingChoice> _choices = ServerManager.GetBindings();
 
-    public SettingsWindow(SettingsStore store, bool online)
+    private readonly TcpProfiles _profiles;
+    public TcpProfile? Saved { get; private set; }
+
+    public SettingsWindow(TcpProfiles profiles, SettingsStore store, bool online)
     {
         InitializeComponent();
         _store = store;
+        _profiles = profiles;
         Minimum.ItemsSource = Enum.GetValues<LogLevel>().Where(x => x != LogLevel.None);
         Hint.Text = online ? "Network changes take effect after you stop and restart the server."
             : "Save sets your defaults. Import and Defaults only change this draft until you save.";
         Location.Text = store.FilePath;
+        if (store != profiles.Primary.Store)
+        {
+            AppTab.Visibility = LoggingTab.Visibility = ProfileTools.Visibility = Visibility.Collapsed;
+            bool create = !profiles.All.Any(p => p.Store == store);
+            Title = DialogHeading.Text = create ? "Add TCP server" : "Configure TCP server";
+            if (create)
+            {
+                SaveButton.Content = "Create";
+                Hint.Text = "Review the address and port under Network. New servers are stopped until you start them.";
+            }
+            else if (!online) Hint.Text = "Save changes to this TCP server. Logging and app settings are shared.";
+        }
         Populate(store.Current);
     }
 
@@ -69,8 +85,8 @@ public partial class SettingsWindow : Window
     private void SaveClick(object sender, RoutedEventArgs e) => Run(() =>
     {
         var settings = Draft();
-        Directory.CreateDirectory(settings.LogFolder);
-        _store.Save(settings);
+        if (_store == _profiles.Primary.Store) Directory.CreateDirectory(settings.LogFolder);
+        Saved = _profiles.Save(_store, settings);
         DialogResult = true;
     });
 

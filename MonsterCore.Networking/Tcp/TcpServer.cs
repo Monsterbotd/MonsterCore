@@ -5,7 +5,7 @@ using MonsterCore.Shared.Models;
 
 namespace MonsterCore.Networking.Tcp;
 
-public sealed class TcpServer(ILogger<TcpServer> logger) : IAsyncDisposable
+public sealed class TcpServer(ILogger logger) : IAsyncDisposable
 {
     public IPAddress BindAddress { get; internal init; } = IPAddress.Any;
     private readonly SemaphoreSlim _lifetime = new(1, 1);
