@@ -9,9 +9,10 @@ The first launch imports existing ServerHost preferences, including automatic
 startup. The original profile remains untouched. The TCP greeting now begins
 with MONSTERCORE. Clients that validate the previous greeting need updating.
 
+<img width="1196" height="809" alt="Screenshot 2026-12-16 002426" src="https://github.com/user-attachments/assets/4ff70684-aa28-41b9-a2e6-c22b372beccc" />
+
 <img width="1196" height="809" alt="Screenshot 2026-12-16 002438" src="https://github.com/user-attachments/assets/5204017c-511a-4ba5-a8a1-da786a24ff88" />
 
-<img width="1196" height="809" alt="Screenshot 2026-12-16 002426" src="https://github.com/user-attachments/assets/4ff70684-aa28-41b9-a2e6-c22b372beccc" />
 
 ## Dashboard
 
