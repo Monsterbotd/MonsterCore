@@ -1,8 +1,12 @@
-# MonsterCore 1.1.0
+# MonsterCore 1.2.0
 
-[Changelog](CHANGELOG.md) · [Download MonsterCore 1.1.0](https://github.com/Monsterbotd/MonsterCore/releases/tag/1.1.0)
+[Changelog](CHANGELOG.md) · [Download the latest release](https://github.com/Monsterbotd/MonsterCore/releases/latest)
 
 Windows server-hosting foundation built with C#, WPF, .NET 10, the .NET Generic Host, and an asynchronous TCP listener.
+
+MonsterCore uses a service catalog and service-specific settings for start and restart.
+TCP remains the only built-in service. Existing 1.1.0 profiles load without conversion.
+The TCP greeting is `MONSTERCORE/1.2.0` followed by a newline.
 
 Open MonsterCore.sln or run setup.ps1 from the repository root.
 The first launch imports existing ServerHost preferences, including automatic
@@ -28,15 +32,18 @@ server, then **Overview** to see its own counters and session controls.
 
 ## Running multiple TCP servers
 
-Open **Services → Add TCP server**. Give the server a unique name, check the
-address and port under **Network**, then choose **Create**. Select the new
-row and click **Start**. Added servers default to **This PC only** and have
-automatic startup turned off. The original server keeps its saved settings.
+Open **Services → Add Service** and choose **TCP Server**. Give the service
+a unique name, then click **Next** to set the address, port, client limit and
+idle timeout. New services default to **This PC only** with automatic startup off.
+
+Choose **Review** to check the settings. **Back** keeps your edits and **Cancel**
+discards the draft. **Create** saves and selects the stopped service. Click
+**Start** to run it now. Automatic startup takes effect the next time MonsterCore opens.
 
 Selecting a row switches Overview and the Performance traffic chart to that server.
 CPU and memory describe the whole application. Logs include the server name.
-Use **Configure** to save changes for the selected server. **Settings** in the
-sidebar controls the primary server, logging and application preferences.
+Use **Configure** to edit the selected TCP server, including the primary server.
+The sidebar **Settings** button controls application and logging preferences.
 
 **Start All** starts stopped servers using their Overview session settings or
 saved defaults. **Restart All** restarts only running servers and applies
@@ -139,22 +146,64 @@ minutes. Hover over a graph to inspect a sample. The graphs sample about once
 a second while the app is open and history stays in memory across listener
 restarts. Received and sent totals belong to the current server run.
 Clients lists active sessions. Logs includes search, filtering and export.
-The sidebar Settings button opens the saved profile.
 
 ## Settings
 
-Open Settings in the main window. Save writes the profile to
-%LOCALAPPDATA%\MonsterCore\settings.json. Changes to the main window's port,
-limit, idle timeout and Debug checkbox are temporary. Editing a name or
-description preserves temporary network settings. While the server is running, network
-changes take effect on the next stop/start. Import and Defaults update the
-draft only. Export copies the current draft to a JSON file.
+### Services → Configure
+
+Select a TCP service and choose **Configure**. The editor identifies the primary
+server and shows whether the selected service is running. **Reset edits** restores
+the saved values. **Import** reads only TCP fields from a profile or backup.
+Review the address and automatic startup before saving.
 
 - General sets the display name, description and optional listener startup
   when the app opens. It does not register MonsterCore to run at Windows login.
 - Network selects all IPv4 interfaces, this PC only (127.0.0.1), or an exact
   local adapter address. If that address changes, select its new IP before
   starting. The server stays offline when a requested IP is unavailable.
+- **Recovery** controls automatic retries for this service. See below for limits.
+- **Live vs saved** compares the running listener with its saved defaults.
+  **Copy live values to Network** fills the draft. Choose **Save** to keep them.
+
+Saving new network defaults leaves connected clients online until restart.
+Overview changes to the port, limit and idle timeout are temporary. Editing
+the name or description preserves those temporary settings.
+
+### Automatic recovery
+
+Open **Services → Configure → Recovery** for each TCP service you want to
+recover automatically. Recovery is off by default. When enabled, the default
+is three retries, ten seconds apart. Choose 1–10 retries and a delay of
+1–3,600 seconds before each retry, including the first.
+
+- A failed listener start, including automatic startup, can trigger recovery.
+  Invalid settings and conflicts with another saved profile need manual correction.
+  A failed restart that leaves the old listener running does not trigger recovery.
+- Three consecutive listener accept failures cause MonsterCore to stop and drain
+  the failed listener. A normal client disconnect does not count. Recovery uses
+  the last attempted session settings, including temporary limits. Clients must
+  reconnect. Unrelated services continue running.
+- **Services** shows the countdown. **Logs** records the failure, attempts and
+  outcome. **Cancel retry**, **Stop All** and closing MonsterCore cancel pending
+  retries. **Start All** skips waiting services. Changing network or recovery
+  settings during a countdown cancels that retry.
+- Short-lived restarts count toward the same retry limit. Five minutes of stable
+  operation restore the budget. After exhaustion, fix the cause and start the
+  service manually. The app checks recovery once per second while running.
+  It cannot relaunch itself after the application exits.
+
+Profiles with recovery enabled include a new JSON field. Disable recovery
+and save before opening those profiles with version 1.1.0.
+
+### Sidebar Settings
+
+Application preferences and the primary TCP profile still share
+`%LOCALAPPDATA%\MonsterCore\settings.json`. **Export backup** includes the
+current preferences draft and saved primary TCP profile. Additional profiles
+are separate. **Import** and **Defaults** here affect only application and
+logging preferences after Save. To restore the primary TCP fields too, import
+the same backup under **Services → Configure** for the primary server.
+
 - Logging controls the minimum severity, Debug override, log folder and
   retention. Review these before saving imported settings. Older dated
   MonsterCore logs in that folder are eligible for cleanup on the next write.
@@ -196,7 +245,7 @@ Launch MonsterCore.App and choose Services, select a server and click Start. In 
 `dotnet run --project MonsterCore.TestClient`. Connect to 127.0.0.1 on port 42000.
 Choose 1 to 10 clients on loopback, or one client for another IP. The client
 shows combined session totals and individual connection events. Each connection
-receives MONSTERCORE/1.1.0 plus LF (18 bytes). Send to all writes UTF-8 plus LF
+receives MONSTERCORE/1.2.0 plus LF (18 bytes). Send to all writes UTF-8 plus LF
 to every active connection. Check Received on the server after a second.
 The server counts incoming data without echoing or saving it. Disconnect Selected
 on the server closes one client. Disconnect on the test client closes all.
@@ -228,7 +277,7 @@ $reader.ReadLine()
 Expected response:
 
 ```text
-MONSTERCORE/1.1.0
+MONSTERCORE/1.2.0
 ```
 
 Keep `$client` open and the UI should show one active connection. Close it with:

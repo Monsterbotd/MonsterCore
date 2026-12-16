@@ -6,6 +6,8 @@ using Microsoft.Extensions.Logging;
 
 namespace MonsterCore.Core.Hosting;
 
+public sealed record RecoveryPolicy(int Attempts = 3, int DelaySeconds = 10);
+
 public sealed record ServerSettings
 {
     public string Name { get; init; } = "MonsterCore";
@@ -15,6 +17,8 @@ public sealed record ServerSettings
     public int MaxClients { get; init; } = 100;
     public int IdleSeconds { get; init; }
     public bool AutoStart { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RecoveryPolicy? Recovery { get; init; }
     public bool StartMinimized { get; init; }
     public bool MinimizeToTray { get; init; }
     public bool ConfirmExit { get; init; }
@@ -28,6 +32,8 @@ public sealed record ServerSettings
 
     public void Validate()
     {
+        if (Recovery is { Attempts: < 1 or > 10 }) throw new InvalidDataException("Recovery attempts must be 1 to 10.");
+        if (Recovery is { DelaySeconds: < 1 or > 3600 }) throw new InvalidDataException("Recovery delay must be 1 to 3,600 seconds.");
         if (string.IsNullOrWhiteSpace(Name) || Name.Length > 64 || Name.Any(char.IsControl))
             throw new InvalidDataException("Enter a server name of 1 to 64 characters.");
         if (Description is null || Description.Length > 200 || Description.Any(char.IsControl))

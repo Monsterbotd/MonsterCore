@@ -26,8 +26,10 @@ public partial class App : Application
         builder.Services.AddSingleton<DiagnosticLog>();
         builder.Services.AddSingleton<ILoggerProvider>(sp => sp.GetRequiredService<DiagnosticLog>());
         builder.Services.AddSingleton<ServiceManager>();
+        builder.Services.AddSingleton(ServiceCatalog.Tcp);
+        builder.Services.AddSingleton<ServiceCatalog>();
         builder.Services.AddSingleton(sp => new TcpProfiles(settings, sp.GetRequiredService<ServiceManager>(),
-            sp.GetRequiredService<DiagnosticLog>().CreateServiceLogger));
+            sp.GetRequiredService<DiagnosticLog>().CreateServiceLogger, sp.GetRequiredService<ServiceCatalog>()));
         builder.Services.AddSingleton<MainWindow>();
 
         _host = builder.Build();

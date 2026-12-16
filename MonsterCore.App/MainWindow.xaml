@@ -44,7 +44,7 @@
   <Border Width="218" DockPanel.Dock="Left" Background="#101929" BorderBrush="#253348" BorderThickness="0,0,1,0" Padding="14,22">
    <DockPanel>
     <StackPanel DockPanel.Dock="Bottom">
-     <Button x:Name="SettingsButton" Content="Settings" Click="SettingsClick" ToolTip="Application, logging and primary server settings" HorizontalAlignment="Stretch" Margin="0,0,0,14"/>
+     <Button x:Name="SettingsButton" Content="Settings" Click="SettingsClick" ToolTip="Application and logging preferences" HorizontalAlignment="Stretch" Margin="0,0,0,14"/>
      <TextBlock x:Name="VersionText" HorizontalAlignment="Center" Style="{StaticResource Caption}"/>
     </StackPanel>
     <StackPanel>
@@ -85,12 +85,12 @@
    <Grid>
     <StackPanel x:Name="ServicesPage" Visibility="Collapsed">
      <DockPanel Margin="0,0,0,10">
-      <Button DockPanel.Dock="Right" Content="+ Add TCP server" Click="AddService" Margin="0" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
+      <Button DockPanel.Dock="Right" Content="+ Add Service" Click="AddService" Margin="0" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}">
        <Button x:Name="StartAllButton" Content="Start All" Click="StartAllClick" Padding="12,8" Foreground="#53E4C2"
                ToolTip="Start stopped servers using their session settings"/>
        <Button x:Name="StopAllButton" Content="Stop All" Click="StopAllClick" Padding="12,8" Foreground="#FFABA1"
-               ToolTip="Stop all running servers and disconnect their clients"/>
+               ToolTip="Stop all running servers, disconnect clients and cancel pending retries"/>
        <Button x:Name="RestartAllButton" Content="Restart All" Click="RestartAllClick" Padding="12,8"
                ToolTip="Restart running servers and apply pending settings. Stopped servers stay stopped."/>
       </StackPanel>
@@ -106,7 +106,7 @@
           <ControlTemplate TargetType="ListBoxItem">
            <Border x:Name="Row" Background="#171F30" BorderBrush="#29364B" BorderThickness="1" CornerRadius="7" Margin="0,0,0,4" Padding="12,9">
             <Grid>
-             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="202"/><ColumnDefinition Width="100"/><ColumnDefinition Width="95"/></Grid.ColumnDefinitions>
+             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="202"/><ColumnDefinition Width="100"/><ColumnDefinition Width="120"/></Grid.ColumnDefinitions>
              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Foreground="#F1F5FD" FontWeight="SemiBold"/>
              <TextBlock Grid.Column="1" Text="{Binding Endpoint}" Foreground="#A6B7CD" FontFamily="Consolas"/>
              <TextBlock Grid.Column="2" Text="{Binding Clients}" Foreground="#A6B7CD"/>
@@ -141,9 +141,9 @@
        <Border Height="1" Background="#29364B" Margin="0,18"/>
        <TextBlock x:Name="ServiceHint" TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,0,0,14"/>
        <StackPanel Orientation="Horizontal">
-        <Button x:Name="ServiceToggle" Click="StartStopButton_Click" Width="100" Background="#53E4C2" Foreground="#0D1922"/>
+        <Button x:Name="ServiceToggle" Click="StartStopButton_Click" MinWidth="100" Background="#53E4C2" Foreground="#0D1922"/>
         <Button x:Name="RestartButton" Click="RestartClick" Content="Restart" Margin="10,0" ToolTip="Disconnect clients and restart the TCP listener"/>
-        <Button Content="Configure" Click="ConfigureService" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
+        <Button Content="Configure" ToolTip="Edit the selected TCP service" Click="ConfigureService" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
         <Button x:Name="RemoveButton" Content="Remove" Foreground="#FFABA1" Click="RemoveService" ToolTip="Only stopped, additional servers can be removed."/>
        </StackPanel>
       </StackPanel>

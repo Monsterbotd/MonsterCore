@@ -215,13 +215,27 @@ Check(server.Statistics == default, "Restart resets counters");
 await server.StopAsync();
 
 var tcp = new ServerManager(server);
-var other = new TestService();
+var testType = new ServiceType("test", "Test service", (id, _) => new TestService(id));
+var catalog = new ServiceCatalog([ServiceCatalog.Tcp, testType]);
+var other = catalog.Create<TestService>("TEST", "independent", log);
+Check(catalog.Types.Count == 2 && other.Id == "independent", "Service type and instance identity are independent");
+try { _ = new ServiceCatalog([testType, testType with { Id = "TEST" }]); throw new Exception("Duplicate type accepted"); }
+catch (ArgumentException) { Check(true, "Duplicate service types are rejected regardless of case"); }
+try { catalog.Create<IManagedService>("unknown", "missing", log); throw new Exception("Unknown type accepted"); }
+catch (NotSupportedException) { Check(true, "Unknown service types never fall back to TCP"); }
 var services = new ServiceManager([tcp, other]);
 var local = new ServerSettings { Address = "127.0.0.1", Port = testPort };
 Check(services.Services.Count() == 2, "Two managed services registered");
 try { _ = new ServiceManager([tcp, tcp]); throw new Exception("Duplicate ID accepted"); }
 catch (ArgumentException) { Check(true, "Duplicate service IDs rejected"); }
-await services.StartAsync(other.Id, local);
+try { await services.StartAsync(other.Id, local); throw new Exception("Unexpected TCP settings accepted"); }
+catch (ArgumentException) { Check(!other.IsRunning, "Non-TCP service rejects TCP settings before startup"); }
+await services.StartAsync(other.Id, new TestSettings("first"));
+Check(other.IsRunning && other.Label == "first", "Service starts with its own non-network settings");
+try { await services.RestartAsync(other.Id, new TestSettings("")); throw new Exception("Invalid label accepted"); }
+catch (ArgumentException) { Check(other.IsRunning && other.Label == "first", "Invalid service settings preserve the active instance"); }
+await services.RestartAsync(other.Id, new TestSettings("second"));
+Check(other.IsRunning && other.Label == "second", "Default restart applies non-network settings");
 await services.StartAsync(tcp.Id, local);
 using (var connected = new TcpClient())
 {
@@ -230,6 +244,8 @@ using (var connected = new TcpClient())
     var bytes = new byte[welcomeBytes];
     await connected.GetStream().ReadExactlyAsync(bytes, deadline.Token);
     Check(Encoding.UTF8.GetString(bytes) == welcome, "Managed TCP greeting");
+    try { await services.RestartAsync(tcp.Id, new TestSettings("wrong")); throw new Exception("Wrong settings accepted"); }
+    catch (ArgumentException) { Check(tcp.IsRunning && tcp.ConnectionCount == 1, "Wrong service type preserves the live TCP connection"); }
     try { await services.RestartAsync(tcp.Id, local with { Port = 0 }); throw new Exception("Invalid restart accepted"); }
     catch (InvalidDataException) { Check(tcp.IsRunning && tcp.ConnectionCount == 1, "Invalid restart preserves connections"); }
     using (var occupied = new TcpListener(IPAddress.Loopback, 0))
@@ -275,7 +291,7 @@ try
     using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
     var primary = new SettingsStore(Path.Combine(sandbox.FullName, "settings.json"));
     primary.Save(local);
-    var profiles = new TcpProfiles(primary, registry, (_, _) => log);
+    var profiles = new TcpProfiles(primary, registry, (_, _) => log, catalog);
     var first = profiles.Primary;
     Check(profiles.Dashboard() is { Servers: 1, Running: 0, Capacity: 0, Clients: 0, FailedStarts: 0 },
         "Dashboard opens idle without counting offline capacity");
@@ -283,6 +299,16 @@ try
     var draft = profiles.Draft();
     Check(!File.Exists(draft.FilePath) && !draft.Current.AutoStart && draft.Current.Address == "127.0.0.1",
         "New service drafts are local, stopped and unsaved");
+    profiles.ValidateNew(draft.Current);
+    Check(!File.Exists(draft.FilePath) && profiles.All.Count == 1 && registry.Services.Count() == 1,
+        "Reviewing a service draft does not save or register it");
+    foreach (var invalid in new[] { draft.Current with { Name = " " }, draft.Current with { Name = local.Name },
+        draft.Current with { Port = testPort }, draft.Current with { MaxClients = 0 }, draft.Current with { IdleSeconds = -1 } })
+    {
+        try { profiles.ValidateNew(invalid); throw new Exception("Invalid service draft accepted"); }
+        catch (InvalidDataException) { }
+    }
+    Check(!File.Exists(draft.FilePath) && profiles.All.Count == 1, "Wizard validation rejects invalid or conflicting drafts without writes");
     foreach (var invalid in new[] { draft.Current with { Name = local.Name.ToLowerInvariant() },
         draft.Current with { Address = "0.0.0.0", Port = testPort } })
     {
@@ -295,6 +321,8 @@ try
     int secondPort = ((IPEndPoint)free.LocalEndpoint).Port;
     free.Stop();
     var second = profiles.Save(draft, draft.Current with { Port = secondPort, AutoStart = true, MaxClients = 1 });
+    Check(!second.Server.IsRunning && second.Store.Current.AutoStart && registry.Services.Count() == 2,
+        "Creating a service with automatic startup still leaves it stopped until launch");
     foreach (var path in new[] { primary.FilePath, draft.FilePath })
     {
         try { profiles.Export(path, local with { Name = "Overwrite" }); throw new Exception("Export overwrote a profile"); }
@@ -340,7 +368,19 @@ try
     Check(meter.Sample(both.Totals, 2) == (15.5, welcomeBytes), "Combined rates use actual elapsed time");
     try { profiles.Remove(second); throw new Exception("Removed running service"); }
     catch (InvalidOperationException) { Check(File.Exists(draft.FilePath), "Running profile cannot be removed"); }
-    profiles.Save(draft, draft.Current with { Name = "Second listener", MaxClients = 3 });
+    var primaryBeforeEdit = primary.Current;
+    profiles.SaveService(second, draft.Current with { Name = "Second listener", MaxClients = 3, RetentionDays = 91 });
+    Check(primary.Current == primaryBeforeEdit && draft.Current.RetentionDays != 91 &&
+        SettingsStore.Read(draft.FilePath) == draft.Current, "Secondary TCP editor saves only its own service fields");
+    var secondBeforePreferences = draft.Current;
+    profiles.SavePreferences(draft.Current with { RetentionDays = 23, MinimizeToTray = true });
+    Check(primary.Current == (primaryBeforeEdit with { RetentionDays = 23, MinimizeToTray = true }) &&
+        SettingsStore.Read(primary.FilePath) == primary.Current && second.PendingNetwork &&
+        draft.Current == secondBeforePreferences, "Preference imports preserve primary TCP settings and pending changes");
+    var beforePrimaryEdit = primary.Current;
+    profiles.SaveService(first, primary.Current with { Description = "Updated", RetentionDays = 32, MinimizeToTray = false });
+    Check(primary.Current == (beforePrimaryEdit with { Description = "Updated" }) &&
+        !first.PendingNetwork && first.Server.ConnectionCount == 1, "Primary service edits preserve preferences and live connections");
     Check(profiles.Clients(search: " SECOND LISTENER ").Single().Key == secondRow.Key,
         "Renaming a server preserves its client row identity");
     Check(second.PendingNetwork && second.Server.ActiveSettings?.MaxClients == 1, "Saved changes wait for restart");
@@ -360,7 +400,7 @@ try
     Check(first.Server.IsRunning && !second.Server.IsRunning, "Stopping one listener preserves the other");
     Check(profiles.Dashboard() is { Running: 1, Capacity: 100, Clients: 1, Totals.Received: 50 },
         "Stopped servers retain traffic but contribute no capacity");
-    var restored = new TcpProfiles(primary, new ServiceManager([]), (_, _) => log);
+    var restored = new TcpProfiles(primary, new ServiceManager([]), (_, _) => log, catalog);
     Check(restored.All.Count == 2 && restored.All[1].Server.Id == second.Server.Id &&
         restored.All[1].Store.Current == draft.Current, "Service identity, configuration and auto-start survive reload");
     var started = await profiles.RunAllAsync(ServerAction.Start);
@@ -439,6 +479,8 @@ try
         "Clearing the view preserves file logs");
     var beforeRemoval = profiles.Dashboard();
     profiles.Remove(second);
+    try { profiles.SaveService(second, draft.Current); throw new Exception("Removed service saved"); }
+    catch (InvalidOperationException) { Check(!File.Exists(draft.FilePath), "A stale editor cannot recreate a removed service"); }
     Check(profiles.Dashboard() is { Servers: 1, Running: 0, Clients: 0, Capacity: 0 } &&
         profiles.Dashboard().Totals == beforeRemoval.Totals && beforeRemoval.Totals.Accepted == 4,
         "Removing a profile preserves app-session totals");
@@ -465,13 +507,24 @@ finally
     sandbox.Delete(recursive: true);
 }
 
-sealed class TestService : IManagedService
+await RecoveryChecks.RunAsync(Check);
+
+sealed record TestSettings(string Label);
+
+sealed class TestService(string id) : IManagedService<TestSettings>
 {
-    public string Id => "test";
+    public string Id => id;
     public string DisplayName => "Test service";
     public bool IsRunning { get; private set; }
-    public void ValidateStart(ServerSettings settings) => settings.Validate();
-    public Task StartAsync(ServerSettings settings) { IsRunning = true; return Task.CompletedTask; }
+    public string? Label { get; private set; }
+    public void ValidateStart(TestSettings settings) => ArgumentException.ThrowIfNullOrWhiteSpace(settings.Label);
+    public Task StartAsync(TestSettings settings)
+    {
+        ValidateStart(settings);
+        Label = settings.Label;
+        IsRunning = true;
+        return Task.CompletedTask;
+    }
     public Task StopAsync() { IsRunning = false; return Task.CompletedTask; }
 }
 

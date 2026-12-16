@@ -8,10 +8,10 @@ namespace MonsterCore.Core.Hosting;
 
 public sealed record BindingChoice(string Address, string Label);
 
-public sealed class ServerManager : IManagedService
+public sealed class ServerManager : IManagedService<ServerSettings>
 {
     public string Id { get; }
-    public string DisplayName => "TCP Server";
+    public string DisplayName => ServiceCatalog.Tcp.DisplayName;
     public ServerSettings? ActiveSettings { get; private set; }
     private readonly TcpServer _tcpServer;
 
@@ -24,6 +24,7 @@ public sealed class ServerManager : IManagedService
     }
 
     public bool IsRunning => _tcpServer.IsRunning;
+    public Exception? ListenerFailure => _tcpServer.ListenerFailure;
     public int Port => _tcpServer.Port;
     public int ConnectionCount => _tcpServer.ConnectionCount;
     public DateTimeOffset? StartedAt => _tcpServer.StartedAt;
@@ -50,7 +51,7 @@ public sealed class ServerManager : IManagedService
         finally { if (!IsRunning) ActiveSettings = null; }
     }
 
-    async Task IManagedService.RestartAsync(ServerSettings settings)
+    async Task IManagedService<ServerSettings>.RestartAsync(ServerSettings settings)
     {
         try
         {
@@ -91,7 +92,7 @@ public sealed class ServerManager : IManagedService
     {
         settings.Validate();
         if (!GetBindings().Any(x => x.Address == settings.Address))
-            throw new InvalidOperationException($"Saved IP {settings.Address} is unavailable. Select another address in Settings > Network.");
+            throw new InvalidOperationException($"Saved IP {settings.Address} is unavailable. Select another address in Services > Configure > Network.");
     }
 
     public Task StartAsync(ServerSettings settings)

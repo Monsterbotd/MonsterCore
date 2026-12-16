@@ -33,8 +33,12 @@ public partial class MainWindow : Window
     private System.Windows.Forms.NotifyIcon? _tray;
     private bool _applying;
 
-    public MainWindow(TcpProfiles profiles, ServiceManager services, DiagnosticLog log, ILogger<MainWindow> logger)
+    private readonly ServiceCatalog _catalog;
+    private TcpConfigurationWindow? _configuration;
+
+    public MainWindow(TcpProfiles profiles, ServiceManager services, ServiceCatalog catalog, DiagnosticLog log, ILogger<MainWindow> logger)
     {
+        _catalog = catalog;
         _profiles = profiles;
         _selected = profiles.Primary;
         _log = log;
@@ -56,13 +60,40 @@ public partial class MainWindow : Window
         UpdateDashboardLayout();
         Loaded += OnFirstLoad;
 
-
         _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _uiTimer.Tick += (_, _) => RefreshStatus();
+        _uiTimer.Tick += MonitorServices;
         _uiTimer.Start();
 
         _logger.LogInformation("MonsterCore UI started. Local IPv4: {IP}", LocalIpText.Text);
         RefreshStatus();
+    }
+
+    private async void MonitorServices(object? sender, EventArgs e)
+    {
+        if (_closing || !StartStopButton.IsEnabled) return;
+        bool waiting = _selected.Recovery.Waiting;
+        bool busy = false;
+        try
+        {
+            var check = _profiles.CheckRecoveryAsync();
+            if (!check.IsCompleted)
+            {
+                busy = true;
+                SetBusy(true);
+            }
+            await check;
+            if (waiting && _serverManager.ActiveSettings is { } restored)
+            {
+                SyncNetworkFields(restored);
+                ResetRates();
+            }
+        }
+        catch (Exception ex) { _logger.LogError(ex, "Service recovery check failed"); }
+        finally
+        {
+            if (busy) SetBusy(false);
+            else RefreshStatus();
+        }
     }
 
     private void SyncNetworkFields(ServerSettings s)
@@ -81,7 +112,7 @@ public partial class MainWindow : Window
         UpdateTitle();
         Subtitle.Text = $"{(s.Description.Length == 0 ? "Local server management" : s.Description)}";
         Subtitle.ToolTip = Subtitle.Text;
-        if (syncNetwork) SyncNetworkFields(_serverManager.ActiveSettings ?? s);
+        if (syncNetwork) SyncNetworkFields(_selected.SessionSettings ?? s);
     }
 
     private void ApplyAppSettings()
@@ -124,27 +155,39 @@ public partial class MainWindow : Window
         else if (AppSettings.StartMinimized) WindowState = WindowState.Minimized;
     }
 
-    private void SettingsClick(object sender, RoutedEventArgs e) => EditService(_profiles.Primary);
-    private void ConfigureService(object sender, RoutedEventArgs e) => EditService(_selected);
-    private void AddService(object sender, RoutedEventArgs e) => EditService(null);
-
-    private void EditService(TcpProfile? profile)
+    private void SettingsClick(object sender, RoutedEventArgs e)
     {
-        var previous = profile?.Store.Current;
-        var dialog = new SettingsWindow(_profiles, profile?.Store ?? _profiles.Draft(), profile?.Server.IsRunning == true) { Owner = this };
-        if (dialog.ShowDialog() != true || dialog.Saved is not { } saved) return;
-        bool networkChanged = previous == null || !previous.HasSameNetwork(saved.Store.Current);
-        if (networkChanged) _sessionFields.Remove(saved);
-        if (profile == null)
-        {
-            var row = new ServiceRow(saved);
-            _rows.Add(row);
-            ServiceList.SelectedItem = row;
-            ServiceList.ScrollIntoView(row);
-        }
-        if (saved == _profiles.Primary) ApplyAppSettings();
-        if (saved == _selected) ApplySettings(networkChanged);
-        saved.Logger.LogInformation("Saved settings for {Server}", saved.Store.Current.Name);
+        var dialog = new SettingsWindow(_profiles) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        ApplyAppSettings();
+        _logger.LogInformation("Saved application and logging preferences");
+        RefreshStatus();
+    }
+
+    private void AddService(object sender, RoutedEventArgs e)
+    {
+        var wizard = new ServiceWizard(_catalog, _profiles) { Owner = this };
+        if (wizard.ShowDialog() != true || wizard.Created is not { } created) return;
+        var row = new ServiceRow(created);
+        _rows.Add(row);
+        ServiceList.SelectedItem = row;
+        ServiceList.ScrollIntoView(row);
+        created.Logger.LogInformation("Created TCP service {Server}", created.Store.Current.Name);
+        UpdateServerFilter();
+        RefreshStatus();
+    }
+
+    private void ConfigureService(object sender, RoutedEventArgs e)
+    {
+        var profile = _selected;
+        var previous = profile.Store.Current;
+        _configuration = new TcpConfigurationWindow(_profiles, profile) { Owner = this };
+        try { if (_configuration.ShowDialog() != true) return; }
+        finally { _configuration = null; }
+        bool networkChanged = !previous.HasSameNetwork(profile.Store.Current);
+        if (networkChanged) _sessionFields.Remove(profile);
+        ApplySettings(networkChanged);
+        profile.Logger.LogInformation("Saved settings for {Server}", profile.Store.Current.Name);
         UpdateServerFilter();
         RefreshStatus();
     }
@@ -211,7 +254,7 @@ public partial class MainWindow : Window
     private async void RestartAllClick(object sender, RoutedEventArgs e) => await RunAllAsync(ServerAction.Restart);
 
     private static IEnumerable<string> Errors(IEnumerable<ServerResult> results) =>
-        results.Where(r => r.Error != null).Select(r => $"{r.Profile.Store.Current.Name}: {r.Error!.Message}");
+        results.Where(r => r.Error != null && !r.Profile.Recovery.Waiting).Select(r => $"{r.Profile.Store.Current.Name}: {r.Error!.Message}");
 
     private ServerSettings SessionSettings(TcpProfile profile)
     {
@@ -268,8 +311,8 @@ public partial class MainWindow : Window
                     SyncNetworkFields(_store.Current);
             }
             var errors = Errors(results).ToArray();
-            _logger.LogInformation("{Action} All completed. {Succeeded} succeeded, {Failed} failed",
-                action, results.Count - errors.Length, errors.Length);
+            _logger.LogInformation("{Action} All completed. {Succeeded} succeeded, {Waiting} waiting for recovery, {Failed} failed",
+                action, results.Count(r => r.Error == null), results.Count(r => r.Profile.Recovery.Waiting), errors.Length);
             if (errors.Length > 0)
                 MessageBox.Show(this, string.Join(Environment.NewLine, errors), $"{action} All — {errors.Length} failed",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -304,7 +347,7 @@ public partial class MainWindow : Window
                 SyncNetworkFields(_serverManager.ActiveSettings!);
                 ResetRates();
             }
-            else if (_serverManager.IsRunning)
+            else if (_serverManager.IsRunning || _selected.Recovery.Waiting)
             {
                 bool pending = _selected.PendingNetwork;
                 await _profiles.StopAsync(_selected);
@@ -322,7 +365,7 @@ public partial class MainWindow : Window
         {
             if (!_serverManager.IsRunning && restart) SyncNetworkFields(_store.Current);
             _selected.Logger.LogError(ex, "Server operation failed");
-            MessageBox.Show(ex.Message, "Server error", MessageBoxButton.OK, MessageBoxImage.Error);
+            if (!_selected.Recovery.Waiting) MessageBox.Show(ex.Message, "Server error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -562,7 +605,7 @@ public partial class MainWindow : Window
 
     private void ShowGlobalStatus(DashboardSnapshot snapshot)
     {
-        StatusText.Text = snapshot.Running == 0 ? "All stopped"
+        StatusText.Text = _profiles.All.Any(p => p.Recovery.Waiting) ? "Recovering" : snapshot.Running == 0 ? "All stopped"
             : snapshot.Running == snapshot.Servers ? "All running" : "Partially running";
         StatusDot.Fill = snapshot.Running == 0 ? Brushes.LightSlateGray
             : snapshot.Running == snapshot.Servers ? Brushes.MediumAquamarine : Brushes.LightSkyBlue;
@@ -578,7 +621,9 @@ public partial class MainWindow : Window
         StatsText.Text = $"Session totals     /     Accepted {snapshot.Totals.Accepted}      Rejected {snapshot.Totals.Rejected}";
 
         var issues = new List<string>();
-        if (snapshot.FailedStarts > 0) issues.Add($"{snapshot.FailedStarts} failed to start or restart");
+        int recovering = _profiles.All.Count(p => p.Recovery.Waiting);
+        if (recovering > 0) issues.Add($"{recovering} recovering");
+        if (snapshot.FailedStarts > recovering) issues.Add($"{snapshot.FailedStarts - recovering} service failures");
         if (_profiles.Warnings.Count > 0 || _profiles.Primary.Store.Warning != null) issues.Add("Profile warning");
         if (_log.Status.Length > 0) issues.Add("Logging warning");
         if (snapshot.AtCapacity > 0) issues.Add($"{snapshot.AtCapacity} at client limit");
@@ -598,15 +643,17 @@ public partial class MainWindow : Window
     {
         foreach (var row in _rows) row.Refresh();
         ServiceSummary.Text = $"TCP servers    ·    {online} of {_profiles.All.Count} running";
-        StartAllButton.IsEnabled = online < _profiles.All.Count;
-        StopAllButton.IsEnabled = RestartAllButton.IsEnabled = online > 0;
+        StartAllButton.IsEnabled = _profiles.All.Any(p => !p.Server.IsRunning && !p.Recovery.Waiting);
+        StopAllButton.IsEnabled = online > 0 || _profiles.All.Any(p => p.Recovery.Waiting);
+        RestartAllButton.IsEnabled = online > 0;
         ServiceName.Text = _store.Current.Name;
-        var active = _serverManager.ActiveSettings;
+        var active = _selected.SessionSettings;
         bool running = _serverManager.IsRunning;
-        RemoveButton.IsEnabled = !running && _selected != _profiles.Primary && StartStopButton.IsEnabled;
-        ServiceState.Text = running ? "Running" : "Stopped";
-        ServiceState.Foreground = running ? Brushes.MediumAquamarine : Brushes.LightSlateGray;
-        ServiceToggle.Content = running ? "Stop" : "Start";
+        var recovery = _selected.Recovery;
+        RemoveButton.IsEnabled = !running && !recovery.Waiting && _selected != _profiles.Primary && StartStopButton.IsEnabled;
+        ServiceState.Text = ServiceStatus(_selected);
+        ServiceState.Foreground = ServiceTint(_selected);
+        ServiceToggle.Content = recovery.Waiting ? "Cancel retry" : running ? "Stop" : "Start";
         ServiceToggle.Background = StartStopButton.Background;
         RestartButton.IsEnabled = running && StartStopButton.IsEnabled;
         ServiceEndpoint.Text = $"{active?.Address ?? _store.Current.Address}:{active?.Port.ToString() ?? PortTextBox.Text}";
@@ -614,21 +661,26 @@ public partial class MainWindow : Window
         string idle = active?.IdleSeconds.ToString() ?? IdleBox.Text;
         ServiceTimeout.Text = idle == "0" ? "Off" : $"{idle} s";
         ServiceAuto.Text = _store.Current.AutoStart ? "On" : "Off";
-        ServiceHint.Text = _selected.PendingNetwork ? $"Restart to apply saved network settings ({_store.Current.Address}:{_store.Current.Port})."
+        ServiceHint.Text = recovery.Waiting ? $"Retry {recovery.AttemptsUsed + 1} of {_store.Current.Recovery!.Attempts} in {recovery.SecondsRemaining}s. {_selected.StartError}"
+            : recovery.Exhausted ? $"Retry limit reached. Start manually to try again. {_selected.StartError}"
+            : !running && _selected.StartError != null ? _selected.StartError
+            : _selected.PendingNetwork ? $"Restart to apply saved network settings ({_store.Current.Address}:{_store.Current.Port})."
             : running ? "Restarting disconnects all clients and resets session counters."
             : "Start uses the session controls on Overview. Use Configure to save defaults.";
     }
 
     private void RefreshStatus()
     {
+        _configuration?.RefreshLiveStatus();
         FileStatus.Text = _log.Status;
         if (LogsPage.IsVisible && _revision != _log.Revision) RefreshLog();
         bool running = _serverManager.IsRunning;
-        StatusText.Text = running ? "Online" : "Offline";
-        StatusDot.Fill = running ? Brushes.MediumAquamarine : Brushes.LightSlateGray;
-        StartStopButton.Background = running ? Brushes.LightSalmon : Brushes.YellowGreen;
-        StartStopButton.Content = running ? "Stop Server" : "Start Server";
-        PortTextBox.IsEnabled = LimitBox.IsEnabled = IdleBox.IsEnabled = !running && StartStopButton.IsEnabled;
+        bool waiting = _selected.Recovery.Waiting;
+        StatusText.Text = waiting ? "Recovering" : running ? "Online" : "Offline";
+        StatusDot.Fill = ServiceTint(_selected);
+        StartStopButton.Background = running || waiting ? Brushes.LightSalmon : Brushes.YellowGreen;
+        StartStopButton.Content = waiting ? "Cancel retry" : running ? "Stop Server" : "Start Server";
+        PortTextBox.IsEnabled = LimitBox.IsEnabled = IdleBox.IsEnabled = !running && !waiting && StartStopButton.IsEnabled;
         var snapshot = _profiles.Dashboard();
         if (GlobalPage) ShowGlobalStatus(snapshot);
         RefreshService(snapshot.Running);
@@ -690,6 +742,7 @@ public partial class MainWindow : Window
         _tray?.Dispose();
         IsEnabled = false;
         _uiTimer.Stop();
+        _profiles.CancelAllRecovery();
         await Task.Yield();
         try { await _services.StopAllAsync(); }
         catch (Exception ex) { _logger.LogError(ex, "Shutdown failed"); }
@@ -698,15 +751,22 @@ public partial class MainWindow : Window
         Close();
     }
 
+    private static string ServiceStatus(TcpProfile profile) => profile.Recovery.Waiting
+        ? $"Retry in {profile.Recovery.SecondsRemaining}s"
+        : profile.Server.IsRunning ? "Running" : profile.StartError != null ? "Failed" : "Stopped";
+
+    private static Brush ServiceTint(TcpProfile profile) => profile.Recovery.Waiting ? Brushes.Khaki
+        : profile.Server.IsRunning ? Brushes.MediumAquamarine : profile.StartError != null ? Brushes.LightSalmon : Brushes.LightSlateGray;
+
     private sealed class ServiceRow(TcpProfile profile) : INotifyPropertyChanged
     {
         public TcpProfile Profile => profile;
         public string Name => profile.Store.Current.Name;
         public string Endpoint => $"{Settings.Address}:{Settings.Port}";
-        private ServerSettings Settings => profile.Server.ActiveSettings ?? profile.Store.Current;
+        private ServerSettings Settings => profile.SessionSettings ?? profile.Store.Current;
         public string Clients => profile.Server.ConnectionCount == 1 ? "1 client" : $"{profile.Server.ConnectionCount} clients";
-        public string State => profile.Server.IsRunning ? "Running" : "Stopped";
-        public Brush Tint => profile.Server.IsRunning ? Brushes.MediumAquamarine : Brushes.LightSlateGray;
+        public string State => ServiceStatus(profile);
+        public Brush Tint => ServiceTint(profile);
         public event PropertyChangedEventHandler? PropertyChanged;
         public void Refresh() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
     }

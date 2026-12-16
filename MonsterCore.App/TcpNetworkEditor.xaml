@@ -1,0 +1,15 @@
+<UserControl x:Class="MonsterCore.App.TcpNetworkEditor"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <StackPanel>
+  <TextBlock Text="Listen on" Margin="0,0,0,5"/>
+  <ComboBox x:Name="Adapter" AutomationProperties.Name="Listen on" DisplayMemberPath="Label" SelectedValuePath="Address"/>
+  <TextBlock Text="Choose This PC only for local testing. A specific address must be available at startup." TextWrapping="Wrap" Margin="0,6,0,16" Foreground="#ADC0D7"/>
+  <UniformGrid Columns="3">
+   <StackPanel Margin="0,0,10,0"><TextBlock Text="TCP port"/><TextBox x:Name="Port" AutomationProperties.Name="TCP port"/></StackPanel>
+   <StackPanel Margin="0,0,10,0"><TextBlock Text="Max clients"/><TextBox x:Name="Limit" AutomationProperties.Name="Max clients"/></StackPanel>
+   <StackPanel><TextBlock Text="Idle timeout (seconds)"/><TextBox x:Name="Idle" AutomationProperties.Name="Idle timeout in seconds"/></StackPanel>
+  </UniformGrid>
+  <TextBlock Text="Set idle timeout to 0 to keep idle connections open." Foreground="#ADC0D7" Margin="0,12"/>
+ </StackPanel>
+</UserControl>

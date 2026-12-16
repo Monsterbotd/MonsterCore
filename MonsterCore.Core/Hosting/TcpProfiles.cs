@@ -11,6 +11,8 @@ public sealed class TcpProfile(SettingsStore store, ServerManager server, ILogge
     public ILogger Logger { get; } = logger;
     public SettingsStore Store { get; } = store;
     public ServerManager Server { get; } = server;
+    public ServiceRecovery Recovery { get; } = new();
+    public ServerSettings? SessionSettings => Server.ActiveSettings ?? Recovery.PendingSettings;
     public bool PendingNetwork { get; internal set; }
     public string? StartError { get; internal set; }
 }
@@ -18,9 +20,11 @@ public sealed class TcpProfile(SettingsStore store, ServerManager server, ILogge
 // Profile edits are made on the UI thread. Listener operations go through ServiceManager.
 public sealed class TcpProfiles
 {
+    private readonly TimeProvider _clock;
     private readonly string _folder;
     private readonly Func<SettingsStore, string, ILogger> _logger;
     private readonly ServiceManager _services;
+    private readonly ServiceCatalog _catalog;
     private readonly List<TcpProfile> _profiles = [];
     private readonly List<string> _warnings = [];
     private TrafficTotals _removed;
@@ -72,8 +76,11 @@ public sealed class TcpProfiles
     public IReadOnlyList<string> Warnings => _warnings;
     public TcpProfile Primary => _profiles[0];
 
-    public TcpProfiles(SettingsStore primary, ServiceManager services, Func<SettingsStore, string, ILogger> logger)
+    public TcpProfiles(SettingsStore primary, ServiceManager services, Func<SettingsStore, string, ILogger> logger,
+        ServiceCatalog catalog, TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
+        _catalog = catalog;
         _services = services;
         _logger = logger;
         _folder = Path.Combine(Path.GetDirectoryName(primary.FilePath)!, "Services");
@@ -106,7 +113,7 @@ public sealed class TcpProfiles
     private TcpProfile Register(SettingsStore store, string id)
     {
         var logger = _logger(store, id);
-        var server = new ServerManager(new TcpServer(logger), id);
+        var server = _catalog.Create<ServerManager>(ServiceCatalog.Tcp.Id, id, logger);
         var profile = new TcpProfile(store, server, logger);
         _services.Register(server);
         _profiles.Add(profile);
@@ -115,7 +122,7 @@ public sealed class TcpProfiles
 
     public SettingsStore Draft()
     {
-        var used = _profiles.SelectMany(p => new[] { p.Store.Current.Port, p.Server.ActiveSettings?.Port ?? 0 }).ToHashSet();
+        var used = _profiles.SelectMany(p => new[] { p.Store.Current.Port, p.SessionSettings?.Port ?? 0 }).ToHashSet();
         int port = Enumerable.Range(42001, 65535 - 42000).Concat(Enumerable.Range(1024, 42001 - 1024))
             .FirstOrDefault(candidate => !used.Contains(candidate), 42001);
         int n = 2;
@@ -123,6 +130,8 @@ public sealed class TcpProfiles
         return new SettingsStore(Path.Combine(_folder, $"{Guid.NewGuid():N}.json"),
             new ServerSettings { Name = $"TCP Server {n}", Address = "127.0.0.1", Port = port });
     }
+
+    public void ValidateNew(ServerSettings settings) => Validate(settings);
 
     private void Validate(ServerSettings settings, TcpProfile? except = null)
     {
@@ -133,7 +142,7 @@ public sealed class TcpProfiles
             var saved = p.Store.Current;
             if (saved.Name.Equals(settings.Name, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Choose a unique service name.");
-            if (Conflicts(saved, settings) || p.Server.ActiveSettings is { } active && Conflicts(active, settings))
+            if (Conflicts(saved, settings) || p.SessionSettings is { } session && Conflicts(session, settings))
                 throw new InvalidDataException($"Port {settings.Port} overlaps with {saved.Name}. Choose another port or address.");
         }
     }
@@ -150,6 +159,23 @@ public sealed class TcpProfiles
         SettingsStore.Write(destination, settings);
     }
 
+    // The primary file still contains both sections for compatibility with 1.1.
+    // Each editor can only replace its own section, including on import.
+    private static ServerSettings WithTcpSettings(ServerSettings target, ServerSettings source) => target with
+    {
+        Name = source.Name, Description = source.Description, AutoStart = source.AutoStart, Recovery = source.Recovery,
+        Address = source.Address, Port = source.Port, MaxClients = source.MaxClients, IdleSeconds = source.IdleSeconds
+    };
+
+    public void SavePreferences(ServerSettings preferences) =>
+        Primary.Store.Save(WithTcpSettings(preferences, Primary.Store.Current));
+
+    public void SaveService(TcpProfile profile, ServerSettings settings)
+    {
+        if (!_profiles.Contains(profile)) throw new InvalidOperationException("This service was removed.");
+        Save(profile.Store, WithTcpSettings(profile.Store.Current, settings));
+    }
+
     public TcpProfile Save(SettingsStore store, ServerSettings settings)
     {
         var match = _profiles.SingleOrDefault(p => p.Store == store);
@@ -158,35 +184,55 @@ public sealed class TcpProfiles
             throw new InvalidOperationException("Create a new service draft before saving.");
         Validate(settings, match);
         bool networkChanged = !store.Current.HasSameNetwork(settings);
+        bool policyChanged = store.Current.Recovery != settings.Recovery;
         store.Save(settings);
         var profile = match ?? Register(store, Path.GetFileNameWithoutExtension(store.FilePath));
+        if (policyChanged || (networkChanged && !profile.Server.IsRunning))
+        {
+            CancelRecovery(profile);
+            if (!profile.Server.IsRunning) profile.PendingNetwork = false;
+        }
         // Saving a name or logging preference must not replace a temporary session override.
         if (networkChanged)
             profile.PendingNetwork = profile.Server.ActiveSettings is { } active && !active.HasSameNetwork(settings);
         return profile;
     }
 
+    // A session may predate a rename. Keep only its network overrides.
+    private static ServerSettings ResumeSettings(TcpProfile profile, ServerSettings session) =>
+        profile.Store.Current with
+        {
+            Address = session.Address, Port = session.Port,
+            MaxClients = session.MaxClients, IdleSeconds = session.IdleSeconds
+        };
+
     public async Task RestartAsync(TcpProfile profile)
     {
-        var settings = profile.PendingNetwork ? profile.Store.Current : profile.Server.ActiveSettings
-            ?? throw new InvalidOperationException("Service is stopped.");
+        var active = profile.Server.ActiveSettings ?? throw new InvalidOperationException("Service is stopped.");
+        var settings = profile.PendingNetwork ? profile.Store.Current : ResumeSettings(profile, active);
         try
         {
             Validate(settings, profile);
             await _services.RestartAsync(profile.Server.Id, settings);
+            profile.Recovery.Reset();
             profile.PendingNetwork = false;
             profile.StartError = null;
         }
         catch (Exception ex)
         {
             profile.StartError = ex.Message;
-            if (!profile.Server.IsRunning) profile.PendingNetwork = false;
+            if (!profile.Server.IsRunning)
+            {
+                profile.PendingNetwork = false;
+                profile.Recovery.Schedule(profile, settings, ex, _clock);
+            }
             throw;
         }
     }
 
     public async Task StopAsync(TcpProfile profile)
     {
+        CancelRecovery(profile);
         await _services.StopAsync(profile.Server.Id);
         profile.PendingNetwork = false;
         profile.StartError = null;
@@ -194,6 +240,7 @@ public sealed class TcpProfiles
 
     public async Task StartAsync(TcpProfile profile, ServerSettings settings)
     {
+        CancelRecovery(profile);
         try
         {
             Validate(settings, profile);
@@ -203,8 +250,54 @@ public sealed class TcpProfiles
         }
         catch (Exception ex)
         {
-            profile.StartError = ex.Message;
+            if (!profile.Server.IsRunning) profile.Recovery.Schedule(profile, settings, ex, _clock);
+            else profile.StartError = ex.Message;
             throw;
+        }
+    }
+
+    private static void CancelRecovery(TcpProfile profile)
+    {
+        if (profile.Recovery.Waiting) profile.Logger.LogInformation("Pending recovery cancelled");
+        if (profile.Recovery.Waiting || profile.Recovery.Exhausted) profile.StartError = null;
+        profile.Recovery.Reset();
+    }
+
+    public void CancelAllRecovery()
+    {
+        foreach (var profile in _profiles) CancelRecovery(profile);
+    }
+
+    // Called from the same serialized lifecycle loop as manual commands.
+    public async Task CheckRecoveryAsync()
+    {
+        foreach (var profile in _profiles)
+        {
+            var server = profile.Server;
+            var recovery = profile.Recovery;
+            if (server.ListenerFailure is { } failure && server.ActiveSettings is { } active)
+            {
+                await _services.StopAsync(server.Id);
+                recovery.Schedule(profile, active, failure, _clock);
+                if (!recovery.Waiting) profile.PendingNetwork = false;
+                continue;
+            }
+            if (!recovery.Due(_clock, profile)) continue;
+            var settings = ResumeSettings(profile, recovery.TakeRetry());
+            profile.Logger.LogInformation("Starting recovery attempt {Attempt}", recovery.AttemptsUsed);
+            try
+            {
+                Validate(settings, profile);
+                await _services.StartAsync(server.Id, settings);
+                profile.StartError = null;
+                recovery.Started(_clock);
+                profile.Logger.LogInformation("Recovery succeeded on attempt {Attempt}", recovery.AttemptsUsed);
+            }
+            catch (Exception ex)
+            {
+                recovery.Schedule(profile, settings, ex, _clock);
+                if (!recovery.Waiting) profile.PendingNetwork = false;
+            }
         }
     }
 
@@ -213,8 +306,8 @@ public sealed class TcpProfiles
         Func<TcpProfile, ServerSettings>? startSettings = null, bool autoStartOnly = false)
     {
         var targets = _profiles.Where(p => action == ServerAction.Start
-            ? !p.Server.IsRunning && (!autoStartOnly || p.Store.Current.AutoStart)
-            : p.Server.IsRunning).ToArray();
+            ? !p.Server.IsRunning && !p.Recovery.Waiting && (!autoStartOnly || p.Store.Current.AutoStart)
+            : p.Server.IsRunning || (action == ServerAction.Stop && p.Recovery.Waiting)).ToArray();
         var results = new List<ServerResult>(targets.Length);
         foreach (var profile in targets)
         {
@@ -250,6 +343,7 @@ public sealed class TcpProfiles
         if (profile == Primary || !_profiles.Contains(profile))
             throw new InvalidOperationException("Only additional TCP services can be removed.");
         _services.RemoveStopped(profile.Server.Id, () => File.Delete(profile.Store.FilePath));
+        CancelRecovery(profile);
         _removed += profile.Server.LifetimeTotals;
         _profiles.Remove(profile);
     }

@@ -5,15 +5,15 @@
  MinWidth="630" MinHeight="565" Background="#101929" Foreground="#E8F1FF" FontSize="14">
  <DockPanel Margin="22">
   <StackPanel DockPanel.Dock="Top" Margin="0,0,0,14">
-   <TextBlock x:Name="DialogHeading" FontSize="24" FontWeight="SemiBold" Text="Server settings"/>
+   <TextBlock FontSize="24" FontWeight="SemiBold" Text="Application settings"/>
    <TextBlock x:Name="Hint" Margin="0,5,0,0" TextWrapping="Wrap"/>
   </StackPanel>
   <StackPanel DockPanel.Dock="Bottom">
    <TextBlock x:Name="Location" TextWrapping="Wrap" FontSize="12" Foreground="#ADC0D7" Margin="0,10"/>
    <DockPanel LastChildFill="False">
-    <StackPanel x:Name="ProfileTools" Orientation="Horizontal">
-     <Button Content="Import" Click="ImportClick"/>
-     <Button Content="Export" Click="ExportClick"/>
+    <StackPanel Orientation="Horizontal">
+     <Button Content="Import" ToolTip="Import application and logging preferences only" Click="ImportClick"/>
+     <Button Content="Export backup" ToolTip="Includes the primary TCP profile and application preferences" Click="ExportClick"/>
      <Button Content="Defaults" Click="DefaultsClick"/>
     </StackPanel>
     <Button x:Name="SaveButton" DockPanel.Dock="Right" IsDefault="True" Content="Save" Click="SaveClick" Background="#194976" Foreground="White" Margin="0"/>
@@ -21,30 +21,7 @@
    </DockPanel>
   </StackPanel>
   <TabControl>
-   <TabItem Header="General">
-    <StackPanel Margin="18">
-     <TextBlock Text="Server name" Margin="0,0,0,5"/>
-     <TextBox x:Name="ServerName" MaxLength="64"/>
-     <TextBlock Text="Description" Margin="0,16,0,5"/>
-     <TextBox x:Name="Description" MaxLength="200"/>
-     <CheckBox x:Name="AutoStart" Content="Start the TCP server when MonsterCore opens" Margin="0,22,0,6"/>
-     <TextBlock Text="This starts the listener on the selected address and port. It does not launch MonsterCore when Windows starts." TextWrapping="Wrap" Foreground="#ADC0D7"/>
-    </StackPanel>
-   </TabItem>
-   <TabItem Header="Network">
-    <StackPanel Margin="18">
-     <TextBlock Text="Listen on" Margin="0,0,0,5"/>
-     <ComboBox x:Name="Adapter" DisplayMemberPath="Label" SelectedValuePath="Address"/>
-     <TextBlock Text="Choose This PC only for local testing. A specific address must be available at startup." TextWrapping="Wrap" Margin="0,6,0,16" Foreground="#ADC0D7"/>
-     <UniformGrid Columns="3">
-      <StackPanel Margin="0,0,10,0"><TextBlock Text="TCP port"/><TextBox x:Name="Port"/></StackPanel>
-      <StackPanel Margin="0,0,10,0"><TextBlock Text="Max clients"/><TextBox x:Name="Limit"/></StackPanel>
-      <StackPanel><TextBlock Text="Idle timeout (seconds)"/><TextBox x:Name="Idle"/></StackPanel>
-     </UniformGrid>
-     <TextBlock Text="Set idle timeout to 0 to keep idle connections open." Foreground="#ADC0D7" Margin="0,12"/>
-    </StackPanel>
-   </TabItem>
-   <TabItem x:Name="LoggingTab" Header="Logging">
+   <TabItem Header="Logging">
     <StackPanel Margin="18">
      <UniformGrid Columns="2">
       <StackPanel Margin="0,0,12,0"><TextBlock Text="Minimum level"/><ComboBox x:Name="Minimum"/></StackPanel>
@@ -59,7 +36,7 @@
      <TextBlock Text="Cleanup removes dated MonsterCore logs older than the retention period in this folder." TextWrapping="Wrap" Foreground="#ADC0D7" Margin="0,10"/>
     </StackPanel>
    </TabItem>
-   <TabItem x:Name="AppTab" Header="Application">
+   <TabItem Header="Application">
     <StackPanel Margin="18">
      <CheckBox Margin="0,6" x:Name="Tray" Content="Minimize to the system tray"/>
      <CheckBox Margin="0,6" x:Name="Minimized" Content="Start minimized"/>
