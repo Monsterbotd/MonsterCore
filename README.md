@@ -30,7 +30,7 @@ address and port under **Network**, then choose **Create**. Select the new
 row and click **Start**. Added servers default to **This PC only** and have
 automatic startup turned off. The original server keeps its saved settings.
 
-Selecting a row switches Overview, Clients and network traffic to that server.
+Selecting a row switches Overview and the Performance traffic chart to that server.
 CPU and memory describe the whole application. Logs include the server name.
 Use **Configure** to save changes for the selected server. **Settings** in the
 sidebar controls the primary server, logging and application preferences.
@@ -40,6 +40,11 @@ saved defaults. **Restart All** restarts only running servers and applies
 pending network changes. **Stop All** stops every running server. Both Stop All
 and Restart All ask for confirmation when clients are connected. If an operation
 fails, MonsterCore continues with the other servers and lists the failures.
+
+**Clients** shows live connections across all servers. Filter by server or
+search by server name, port, remote endpoint or client ID. Select a row to
+check the endpoint and destination beside **Disconnect Selected**. This action
+disconnects only that connection, regardless of the selection in Services.
 
 On **Logs**, choose a server from **All logs** to narrow the view. This filter
 is independent of the server selected under Services. Combine it with a log

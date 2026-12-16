@@ -25,6 +25,26 @@ public sealed class TcpProfiles
     private readonly List<string> _warnings = [];
     private TrafficTotals _removed;
 
+    public IEnumerable<ClientSnapshot> Clients(string? serverId = null, string search = "")
+    {
+        search = search.Trim();
+        foreach (var profile in _profiles)
+        {
+            var server = profile.Server;
+            if (serverId != null && server.Id != serverId) continue;
+            var name = profile.Store.Current.Name;
+            foreach (var client in server.Connections)
+            {
+                var snapshot = new ClientSnapshot(new(server.Id, client.Id), name, server.Port,
+                    client.RemoteEndPoint, client.ConnectedAt, client.BytesReceived, client.BytesSent);
+                if (snapshot.Matches(search)) yield return snapshot;
+            }
+        }
+    }
+
+    public bool Disconnect(ClientKey key) => _profiles.Find(p => p.Server.Id == key.ServerId)
+        ?.Server.DisconnectClient(key.ClientId) == true;
+
     public DashboardSnapshot Dashboard()
     {
         int running = 0, pending = 0, failed = 0, full = 0;

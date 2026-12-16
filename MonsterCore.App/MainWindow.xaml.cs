@@ -10,7 +10,6 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using MonsterCore.Core.Hosting;
-using MonsterCore.Shared.Models;
 
 namespace MonsterCore.App;
 
@@ -157,7 +156,6 @@ public partial class MainWindow : Window
         ApplySettings();
         if (!_serverManager.IsRunning && _sessionFields.Remove(_selected, out var fields))
             (PortTextBox.Text, LimitBox.Text, IdleBox.Text) = fields;
-        _connections.Clear();
         NetworkChart.Clear();
         _lastRx = _serverManager.Statistics.Received;
         _lastTx = _serverManager.Statistics.Sent;
@@ -332,8 +330,25 @@ public partial class MainWindow : Window
 
     private void DisconnectSelected_Click(object sender, RoutedEventArgs e)
     {
-        if (ConnectionsGrid.SelectedItem is ClientRow row)
-            _serverManager.DisconnectClient(row.Id);
+        if (ConnectionsGrid.SelectedItem is not ClientRow row) return;
+        ConnectionsGrid.SelectedItem = null;
+        _profiles.Disconnect(row.Key);
+        RefreshStatus();
+    }
+
+    private void ClientSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var row = ConnectionsGrid.SelectedItem as ClientRow;
+        DisconnectButton.IsEnabled = row != null;
+        ClientTarget.Text = row == null ? "" : $"{row.RemoteEndPoint}  →  {row.ServerName} (port {row.Port})";
+        ClientTarget.ToolTip = ClientTarget.Text;
+    }
+
+    private void ClientFilterChanged(object sender, RoutedEventArgs e)
+    {
+        if (ConnectionsGrid == null) return;
+        ConnectionsGrid.SelectedItem = null;
+        if (ClientsPage.IsVisible) RefreshConnections();
     }
 
     private void ClearLog_Click(object sender, RoutedEventArgs e)
@@ -351,15 +366,21 @@ public partial class MainWindow : Window
         RefreshLog();
     }
 
-    private sealed record LogSource(string Id, string Name);
+    private sealed record ServerChoice(string Id, string Name);
 
     private void UpdateServerFilter()
     {
-        string id = ServerFilter.SelectedValue as string ?? "";
-        var sources = _profiles.All.Select(p => new LogSource(p.Server.Id, p.Store.Current.Name))
-            .Prepend(new LogSource("", "All logs")).ToArray();
-        ServerFilter.ItemsSource = sources;
-        ServerFilter.SelectedItem = sources.FirstOrDefault(s => s.Id == id) ?? sources[0];
+        Populate(ServerFilter, "All logs");
+        Populate(ClientServerFilter, "All servers");
+
+        void Populate(ComboBox filter, string label)
+        {
+            string id = filter.SelectedValue as string ?? "";
+            var sources = _profiles.All.Select(p => new ServerChoice(p.Server.Id, p.Store.Current.Name))
+                .Prepend(new ServerChoice("", label)).ToArray();
+            filter.ItemsSource = sources;
+            filter.SelectedItem = sources.FirstOrDefault(s => s.Id == id) ?? sources[0];
+        }
     }
 
     private void FilterChanged(object sender, RoutedEventArgs e)
@@ -416,7 +437,8 @@ public partial class MainWindow : Window
     }
 
     private bool Aggregate => DashboardNav.IsChecked == true;
-    private void UpdateTitle() => Title = Aggregate || _store.Current.Name == "MonsterCore"
+    private bool GlobalPage => Aggregate || ClientsNav.IsChecked == true;
+    private void UpdateTitle() => Title = GlobalPage || _store.Current.Name == "MonsterCore"
         ? "MonsterCore" : $"{_store.Current.Name} | MonsterCore";
 
     private void ManageServersClick(object sender, RoutedEventArgs e) => ServicesNav.IsChecked = true;
@@ -432,10 +454,12 @@ public partial class MainWindow : Window
         Totals.Visibility = all || overview ? Visibility.Visible : Visibility.Collapsed;
         ControlsPanel.Visibility = overview ? Visibility.Visible : Visibility.Collapsed;
         Range.Visibility = all || performance ? Visibility.Visible : Visibility.Collapsed;
-        ManageServers.Visibility = DashboardSubtitle.Visibility = RunningCard.Visibility =
-            HealthPanel.Visibility = CombinedChart.Visibility = shared;
+        RunningCard.Visibility = HealthPanel.Visibility = CombinedChart.Visibility = shared;
+        UptimeCard.Visibility = NetworkChart.Visibility = single;
+        ManageServers.Visibility = DashboardSubtitle.Visibility = GlobalPage ? Visibility.Visible : Visibility.Collapsed;
         SelectedHeading.Visibility = SelectedAddress.Visibility = StartStopButton.Visibility =
-            UptimeCard.Visibility = NetworkChart.Visibility = single;
+            GlobalPage ? Visibility.Collapsed : Visibility.Visible;
+        DashboardSubtitle.Text = all ? "All TCP servers   /   Totals since MonsterCore opened" : "Live TCP connections across servers";
         ClientsCard.Margin = new Thickness(all ? 6 : 0, 0, 6, 0);
         TrafficHeading.Text = all ? "Combined network traffic" : "Network traffic";
         UpdateTitle();
@@ -453,6 +477,7 @@ public partial class MainWindow : Window
         UpdateRange();
         RefreshStatus();
         if (selected == LogsNav) RefreshLog();
+        if (selected != ClientsNav) ConnectionsGrid.SelectedItem = null;
     }
 
     private void RangeChanged(object sender, SelectionChangedEventArgs e)
@@ -533,13 +558,17 @@ public partial class MainWindow : Window
         else ShowStatistics();
     }
 
-    private void ShowDashboard(DashboardSnapshot snapshot)
+    private void ShowGlobalStatus(DashboardSnapshot snapshot)
     {
-        RunningTotal.Text = $"{snapshot.Running} / {snapshot.Servers}";
         StatusText.Text = snapshot.Running == 0 ? "All stopped"
             : snapshot.Running == snapshot.Servers ? "All running" : "Partially running";
         StatusDot.Fill = snapshot.Running == 0 ? Brushes.LightSlateGray
             : snapshot.Running == snapshot.Servers ? Brushes.MediumAquamarine : Brushes.LightSkyBlue;
+    }
+
+    private void ShowDashboard(DashboardSnapshot snapshot)
+    {
+        RunningTotal.Text = $"{snapshot.Running} / {snapshot.Servers}";
         var uptime = _historyTime.Elapsed;
         AppUptime.Text = $"{(int)uptime.TotalHours:00}:{uptime.Minutes:00}:{uptime.Seconds:00}";
         CapacityBar.Value = snapshot.Capacity == 0 ? 0 : 100d * snapshot.Clients / snapshot.Capacity;
@@ -599,6 +628,7 @@ public partial class MainWindow : Window
         StartStopButton.Content = running ? "Stop Server" : "Start Server";
         PortTextBox.IsEnabled = LimitBox.IsEnabled = IdleBox.IsEnabled = !running && StartStopButton.IsEnabled;
         var snapshot = _profiles.Dashboard();
+        if (GlobalPage) ShowGlobalStatus(snapshot);
         RefreshService(snapshot.Running);
         RefreshMetrics(running, snapshot);
         ConnectionCountText.Text = (Aggregate ? snapshot.Clients : _serverManager.ConnectionCount).ToString(CultureInfo.InvariantCulture);
@@ -618,29 +648,26 @@ public partial class MainWindow : Window
 
     private void RefreshConnections()
     {
-        Dictionary<Guid, ClientConnectionInfo> latest = _serverManager.Connections.ToDictionary(x => x.Id);
-
+        var id = ClientServerFilter.SelectedValue is string { Length: > 0 } value ? value : null;
+        var latest = _profiles.Clients(id, ClientSearch.Text).ToDictionary(x => x.Key);
+        var total = _profiles.All.Sum(p => p.Server.ConnectionCount);
+        ClientCount.Text = $"{latest.Count} of {total} connections";
+        EmptyClients.Text = total == 0 ? "No clients connected" : "No connections match these filters";
         EmptyClients.Visibility = latest.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (ConnectionsGrid.SelectedItem is ClientRow selected && !latest.ContainsKey(selected.Key))
+            ConnectionsGrid.SelectedItem = null;
         if (latest.Count == 0)
         {
             if (_connections.Count > 0) _connections.Clear();
             return;
         }
-        var rows = _connections.ToDictionary(row => row.Id);
         for (int i = _connections.Count - 1; i >= 0; i--)
-            if (!latest.ContainsKey(_connections[i].Id)) _connections.RemoveAt(i);
-
-        foreach (ClientConnectionInfo info in latest.Values)
         {
-            if (!rows.TryGetValue(info.Id, out var row))
-            {
-                _connections.Add(new ClientRow(info));
-            }
-            else
-            {
-                row.Refresh(info);
-            }
+            var row = _connections[i];
+            if (latest.Remove(row.Key, out var current)) row.Refresh(current);
+            else _connections.RemoveAt(i);
         }
+        foreach (var client in latest.Values) _connections.Add(new ClientRow(client));
     }
 
     private bool _closing;
@@ -684,29 +711,36 @@ public partial class MainWindow : Window
 
     private sealed class ClientRow : INotifyPropertyChanged
     {
-        public ClientRow(ClientConnectionInfo info)
+        public ClientRow(ClientSnapshot info)
         {
-            Id = info.Id;
+            Key = info.Key;
+            Port = info.Port;
             RemoteEndPoint = info.RemoteEndPoint;
-            ConnectedAtText = info.ConnectedAt.LocalDateTime.ToString("HH:mm:ss");
+            ConnectedAt = info.ConnectedAt;
             Refresh(info);
         }
 
-        public Guid Id { get; }
-        public string ShortId => Id.ToString("N")[..8];
+        public ClientKey Key { get; }
+        public string ServerName { get; private set; } = "";
+        public int Port { get; }
+        public string ShortId => Key.ClientId.ToString("N")[..8];
         public string RemoteEndPoint { get; }
-        public string ConnectedAtText { get; }
-        public string BytesReceivedText { get; private set; } = "0 B";
-        public string BytesSentText { get; private set; } = "0 B";
+        public DateTimeOffset ConnectedAt { get; }
+        public string ConnectedAtText => ConnectedAt.LocalDateTime.ToString("HH:mm:ss");
+        public long BytesReceived { get; private set; }
+        public long BytesSent { get; private set; }
+        public string BytesReceivedText => FormatBytes(BytesReceived);
+        public string BytesSentText => FormatBytes(BytesSent);
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
-        public void Refresh(ClientConnectionInfo info)
+        public void Refresh(ClientSnapshot info)
         {
-            BytesReceivedText = FormatBytes(info.BytesReceived);
-            BytesSentText = FormatBytes(info.BytesSent);
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BytesReceivedText)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BytesSentText)));
+            if (ServerName == info.ServerName && BytesReceived == info.BytesReceived && BytesSent == info.BytesSent) return;
+            ServerName = info.ServerName;
+            BytesReceived = info.BytesReceived;
+            BytesSent = info.BytesSent;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
         }
 
         public static string FormatBytes(long bytes)

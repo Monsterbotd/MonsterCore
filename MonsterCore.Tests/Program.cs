@@ -282,6 +282,19 @@ try
     await b.GetStream().WriteAsync(new byte[31], deadline.Token);
     await WaitUntil(() => profiles.Dashboard().Totals.Received == 31 && profiles.Dashboard().Totals.Sent == 2 * welcomeBytes);
     var both = profiles.Dashboard();
+    var allClients = profiles.Clients().ToArray();
+    var firstRow = allClients.Single(c => c.Key.ServerId == first.Server.Id);
+    var secondRow = allClients.Single(c => c.Key.ServerId == second.Server.Id);
+    Check(allClients.Length == 2 && firstRow.Port == testPort && secondRow.Port == secondPort &&
+        secondRow.BytesReceived == 31 && firstRow.BytesReceived == 0 && firstRow.BytesSent == welcomeBytes,
+        "Aggregate client list includes both ports and independent traffic counters");
+    Check(profiles.Clients(second.Server.Id, secondRow.Key.ClientId.ToString("N")[..8]).Single().Key == secondRow.Key &&
+        profiles.Clients(first.Server.Id, secondRow.Key.ClientId.ToString()).Count() == 0 &&
+        profiles.Clients(second.Server.Id, secondRow.RemoteEndPoint).Single().Key == secondRow.Key &&
+        profiles.Clients(first.Server.Id, testPort.ToString()).Single().Key == firstRow.Key,
+        "Client filters combine server identity, short ID, endpoint and port");
+    Check(!profiles.Disconnect(new(first.Server.Id, secondRow.Key.ClientId)) && profiles.Clients().Count() == 2,
+        "Mismatched client key cannot disconnect another listener");
     Check(both is { Servers: 2, Running: 2, Clients: 2, Capacity: 101, Totals.Accepted: 2 },
         "Dashboard combines live clients, capacity, greetings and traffic");
     using (var extra = new TcpClient())
@@ -296,6 +309,8 @@ try
     try { profiles.Remove(second); throw new Exception("Removed running service"); }
     catch (InvalidOperationException) { Check(File.Exists(draft.FilePath), "Running profile cannot be removed"); }
     profiles.Save(draft, draft.Current with { Name = "Second listener", MaxClients = 3 });
+    Check(profiles.Clients(search: " SECOND LISTENER ").Single().Key == secondRow.Key,
+        "Renaming a server preserves its client row identity");
     Check(second.PendingNetwork && second.Server.ActiveSettings?.MaxClients == 1, "Saved changes wait for restart");
     Check(profiles.Dashboard() is { PendingRestarts: 1, Capacity: 101 }, "Pending limits do not change live capacity");
     await profiles.RestartAsync(second).WaitAsync(deadline.Token);
@@ -343,9 +358,23 @@ try
     using var peer = new TcpClient();
     await peer.ConnectAsync(IPAddress.Loopback, secondPort, deadline.Token);
     await peer.GetStream().ReadExactlyAsync(buffer, deadline.Token);
+    using var survivor = new TcpClient();
+    await survivor.ConnectAsync(IPAddress.Loopback, testPort, deadline.Token);
+    await survivor.GetStream().ReadExactlyAsync(buffer, deadline.Token);
+    var target = profiles.Clients(second.Server.Id).Single();
+    Check(!profiles.Disconnect(secondRow.Key) && profiles.Clients().Count() == 2,
+        "Stale client row cannot disconnect a replacement connection");
+    Check(profiles.Disconnect(target.Key) && await peer.GetStream().ReadAsync(buffer, deadline.Token) == 0,
+        "Aggregate client disconnect targets the selected server");
+    await WaitUntil(() => profiles.Clients().Count() == 1);
+    await survivor.GetStream().WriteAsync(new byte[5], deadline.Token);
+    await WaitUntil(() => first.Server.Statistics.Received == 5);
+    Check(profiles.Clients().Single().Key.ServerId == first.Server.Id && !profiles.Disconnect(target.Key),
+        "Aggregate client disconnect leaves unrelated traffic flowing");
     var stopped = await profiles.RunAllAsync(ServerAction.Stop);
     Check(stopped.Count == 2 && stopped.All(r => r.Error == null && !r.Profile.Server.IsRunning) &&
-        await peer.GetStream().ReadAsync(buffer, deadline.Token) == 0, "Stop All drains all running servers");
+        await survivor.GetStream().ReadAsync(buffer, deadline.Token) == 0 && !profiles.Clients().Any(),
+        "Stop All drains all running servers");
     Check((await profiles.RunAllAsync(ServerAction.Stop)).Count == 0, "Repeated Stop All is safe");
     Check((await profiles.RunAllAsync(ServerAction.Start, autoStartOnly: true)).Single().Profile == second &&
         !first.Server.IsRunning && second.Server.IsRunning, "Startup still honors each auto-start preference");
@@ -379,7 +408,7 @@ try
     var beforeRemoval = profiles.Dashboard();
     profiles.Remove(second);
     Check(profiles.Dashboard() is { Servers: 1, Running: 0, Clients: 0, Capacity: 0 } &&
-        profiles.Dashboard().Totals == beforeRemoval.Totals && beforeRemoval.Totals.Accepted == 3,
+        profiles.Dashboard().Totals == beforeRemoval.Totals && beforeRemoval.Totals.Accepted == 4,
         "Removing a profile preserves app-session totals");
     Check(!File.Exists(draft.FilePath) && registry.Services.Single() == first.Server && File.Exists(primary.FilePath),
         "Removing a stopped profile preserves the primary server");

@@ -5,6 +5,12 @@
  Title="MonsterCore" Width="1210" Height="816" MinWidth="1010" MinHeight="700"
  Background="#0D1320" Foreground="#F1F5FD" FontSize="14" FontFamily="Segoe UI" WindowStartupLocation="CenterScreen">
  <Window.Resources>
+  <Style x:Key="ClientCell" TargetType="TextBlock">
+   <Setter Property="VerticalAlignment" Value="Center"/>
+   <Setter Property="Margin" Value="4,0"/>
+   <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+   <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+  </Style>
   <Style x:Key="Panel" TargetType="Border">
    <Setter Property="Background" Value="#171F30"/><Setter Property="BorderBrush" Value="#29364B"/>
    <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="12"/><Setter Property="Padding" Value="17,12"/>
@@ -243,20 +249,33 @@
     </Grid>
     <Border x:Name="ClientsPage" Style="{StaticResource Panel}" Visibility="Collapsed">
      <Grid>
-      <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <DataGrid x:Name="ConnectionsGrid" AutoGenerateColumns="False" IsReadOnly="True"
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <DockPanel Margin="0,0,0,12">
+       <ComboBox x:Name="ClientServerFilter" Width="205" DisplayMemberPath="Name" SelectedValuePath="Id"
+                 SelectionChanged="ClientFilterChanged" AutomationProperties.Name="Filter clients by server"/>
+       <TextBlock x:Name="ClientCount" DockPanel.Dock="Right" Style="{StaticResource Caption}" Margin="16,0,0,0"/>
+       <TextBlock Text="Search" Style="{StaticResource Caption}" Margin="16,0,8,0"/>
+       <TextBox x:Name="ClientSearch" TextChanged="ClientFilterChanged" AutomationProperties.Name="Search clients"
+                ToolTip="Search by server, port, remote endpoint or client ID"/>
+      </DockPanel>
+                    <DataGrid x:Name="ConnectionsGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
+                              IsSynchronizedWithCurrentItem="False" SelectionChanged="ClientSelectionChanged"
                               HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#334155" RowHeight="40" Background="#111B2A" Foreground="#E4EFFF" RowBackground="#151F31" AlternatingRowBackground="#1A2639" SelectionMode="Single" CanUserAddRows="False">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="ID" Binding="{Binding ShortId}" Width="120" />
-                            <DataGridTextColumn Header="Remote endpoint" Binding="{Binding RemoteEndPoint}" Width="*" />
-                            <DataGridTextColumn Header="Connected" Binding="{Binding ConnectedAtText}" Width="125" />
-                            <DataGridTextColumn Header="Received" Binding="{Binding BytesReceivedText}" Width="120" />
-                            <DataGridTextColumn Header="Sent" Binding="{Binding BytesSentText}" Width="120" />
+                            <DataGridTextColumn Header="Server" Binding="{Binding ServerName}" Width="*" MinWidth="106" ElementStyle="{StaticResource ClientCell}"/>
+                            <DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="66" ElementStyle="{StaticResource ClientCell}"/>
+                            <DataGridTextColumn Header="ID" Binding="{Binding ShortId}" Width="90" ElementStyle="{StaticResource ClientCell}"/>
+                            <DataGridTextColumn Header="Remote endpoint" Binding="{Binding RemoteEndPoint}" Width="1.2*" MinWidth="166" ElementStyle="{StaticResource ClientCell}"/>
+                            <DataGridTextColumn Header="Connected" Binding="{Binding ConnectedAtText}" SortMemberPath="ConnectedAt" Width="100" ElementStyle="{StaticResource ClientCell}"/>
+                            <DataGridTextColumn Header="Received" Binding="{Binding BytesReceivedText}" SortMemberPath="BytesReceived" Width="100" ElementStyle="{StaticResource ClientCell}"/>
+                            <DataGridTextColumn Header="Sent" Binding="{Binding BytesSentText}" SortMemberPath="BytesSent" Width="92" ElementStyle="{StaticResource ClientCell}"/>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <Button Grid.Row="1" Content="Disconnect Selected" HorizontalAlignment="Left"
-                            Margin="0,10,0,0" Click="DisconnectSelected_Click" />
-      <TextBlock x:Name="EmptyClients" Text="No clients connected" Style="{StaticResource Caption}" HorizontalAlignment="Center" IsHitTestVisible="False"/>
+      <DockPanel Grid.Row="2" Margin="0,10,0,0">
+       <Button x:Name="DisconnectButton" Content="Disconnect Selected" IsEnabled="False" Click="DisconnectSelected_Click"/>
+       <TextBlock x:Name="ClientTarget" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Margin="8,0,0,0"/>
+      </DockPanel>
+      <TextBlock Grid.Row="1" x:Name="EmptyClients" Text="No clients connected" Style="{StaticResource Caption}" HorizontalAlignment="Center" IsHitTestVisible="False"/>
      </Grid>
     </Border>
     <Border x:Name="LogsPage" Style="{StaticResource Panel}" Visibility="Collapsed">
