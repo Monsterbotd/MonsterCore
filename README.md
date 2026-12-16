@@ -1,4 +1,4 @@
-# MonsterCore v0.0.9
+# MonsterCore v1.0.0
 
 Windows server-hosting foundation built with C#, WPF, .NET 10, the .NET Generic Host, and an asynchronous TCP listener.
 
@@ -144,7 +144,7 @@ Launch MonsterCore.App and click Start Server. In a separate terminal run
 `dotnet run --project MonsterCore.TestClient`. Connect to 127.0.0.1 on port 42000.
 Choose 1 to 10 clients on loopback, or one client for another IP. The client
 shows combined session totals and individual connection events. Each connection
-receives MONSTERCORE/0.0.9 plus LF (18 bytes). Send to all writes UTF-8 plus LF
+receives MONSTERCORE/1.0.0 plus LF (18 bytes). Send to all writes UTF-8 plus LF
 to every active connection. Check Received on the server after a second.
 The server counts incoming data without echoing or saving it. Disconnect Selected
 on the server closes one client. Disconnect on the test client closes all.
@@ -176,7 +176,7 @@ $reader.ReadLine()
 Expected response:
 
 ```text
-MONSTERCORE/0.0.9
+MONSTERCORE/1.0.0
 ```
 
 Keep `$client` open and the UI should show one active connection. Close it with:

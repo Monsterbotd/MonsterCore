@@ -1,4 +1,4 @@
-MonsterCore | Windows x64 preview
+MonsterCore | 1.0.0 | Windows x64
 
 Extract the whole ZIP to a writable folder before launching. No separate .NET
 installation or administrator rights are required. These builds are unsigned.
@@ -6,7 +6,7 @@ installation or administrator rights are required. These builds are unsigned.
 MonsterCore.exe opens the server. It uses the same saved profile as the
 development build, including auto-start. Close any other running instance
 first. For local testing choose Settings > Network > This PC only.
-This preview has no authentication or TLS. Keep it on a trusted network.
+This release has no authentication or TLS. Keep it on a trusted network.
 
 MonsterCore.TestClient.exe connects to the server. For testing on this PC
 use 127.0.0.1 and the configured port (default 42000). The server sends a

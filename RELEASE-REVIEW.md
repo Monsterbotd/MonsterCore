@@ -1,4 +1,4 @@
-# MonsterCore 0.0.9 local release review
+# MonsterCore 1.0.0 local release review
 
 Scope includes the WPF host and client, settings and migration, logging, shared statistics, TCP lifecycle, diagnostic runner and packaging. This review covers local operation. It does not certify the app for public hosting.
 
@@ -19,6 +19,6 @@ A fresh extraction passed archive and file hash checks. With an expired log lock
 
 ## Remaining limits
 
-- The earlier 30-minute result applies to 0.0.8. Repeat the 30-minute test on 0.0.9 before promoting this preview to stable. No short run proves absence of slower growth.
+- The 30-minute v0.0.9 test completed with 24,876 simulated sessions, 6,365,184 live TCP bytes, 100 restarts and zero remaining connections. All 60 managed samples were valid (0.57 to 0.60 MiB). This was a test of the runner and TCP library. It cannot exclude slower growth in longer sessions.
 - The client ceiling of 10,000 is a configuration bound. Capacity at that concurrency was not measured.
 - The default listener accepts all local IPv4 interfaces. For testing on one PC choose This PC only. The build remains unsigned and lacks authentication and TLS.
