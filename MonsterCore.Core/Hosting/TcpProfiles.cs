@@ -21,6 +21,7 @@ public sealed class TcpProfiles
     private readonly string _folder;
     private readonly Func<SettingsStore, string, ILogger> _logger;
     private readonly ServiceManager _services;
+    private readonly ServiceCatalog _catalog;
     private readonly List<TcpProfile> _profiles = [];
     private readonly List<string> _warnings = [];
     private TrafficTotals _removed;
@@ -72,8 +73,10 @@ public sealed class TcpProfiles
     public IReadOnlyList<string> Warnings => _warnings;
     public TcpProfile Primary => _profiles[0];
 
-    public TcpProfiles(SettingsStore primary, ServiceManager services, Func<SettingsStore, string, ILogger> logger)
+    public TcpProfiles(SettingsStore primary, ServiceManager services, Func<SettingsStore, string, ILogger> logger,
+        ServiceCatalog catalog)
     {
+        _catalog = catalog;
         _services = services;
         _logger = logger;
         _folder = Path.Combine(Path.GetDirectoryName(primary.FilePath)!, "Services");
@@ -106,7 +109,7 @@ public sealed class TcpProfiles
     private TcpProfile Register(SettingsStore store, string id)
     {
         var logger = _logger(store, id);
-        var server = new ServerManager(new TcpServer(logger), id);
+        var server = _catalog.Create<ServerManager>(ServiceCatalog.Tcp.Id, id, logger);
         var profile = new TcpProfile(store, server, logger);
         _services.Register(server);
         _profiles.Add(profile);

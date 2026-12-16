@@ -1,8 +1,12 @@
-# MonsterCore 1.1.0
+# MonsterCore 1.2.0 (development)
 
 [Changelog](CHANGELOG.md) · [Download MonsterCore 1.1.0](https://github.com/Monsterbotd/MonsterCore/releases/tag/1.1.0)
 
 Windows server-hosting foundation built with C#, WPF, .NET 10, the .NET Generic Host, and an asynchronous TCP listener.
+
+The development build uses a service catalog and service-specific settings for start and restart.
+TCP remains the only built-in service. Existing 1.1.0 profiles load without conversion.
+The examples below use the development greeting. The stable download sends `MONSTERCORE/1.1.0`.
 
 Formerly ServerHost. Open MonsterCore.sln or run setup.ps1 from the repository root.
 The first launch imports existing ServerHost preferences, including automatic
@@ -196,7 +200,7 @@ Launch MonsterCore.App and choose Services, select a server and click Start. In 
 `dotnet run --project MonsterCore.TestClient`. Connect to 127.0.0.1 on port 42000.
 Choose 1 to 10 clients on loopback, or one client for another IP. The client
 shows combined session totals and individual connection events. Each connection
-receives MONSTERCORE/1.1.0 plus LF (18 bytes). Send to all writes UTF-8 plus LF
+receives MONSTERCORE/1.2.0 plus LF (18 bytes). Send to all writes UTF-8 plus LF
 to every active connection. Check Received on the server after a second.
 The server counts incoming data without echoing or saving it. Disconnect Selected
 on the server closes one client. Disconnect on the test client closes all.
@@ -228,7 +232,7 @@ $reader.ReadLine()
 Expected response:
 
 ```text
-MONSTERCORE/1.1.0
+MONSTERCORE/1.2.0
 ```
 
 Keep `$client` open and the UI should show one active connection. Close it with:

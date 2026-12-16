@@ -5,10 +5,14 @@ public interface IManagedService
     string Id { get; }
     string DisplayName { get; }
     bool IsRunning { get; }
-    void ValidateStart(ServerSettings settings);
-    Task StartAsync(ServerSettings settings);
     Task StopAsync();
-    async Task RestartAsync(ServerSettings settings)
+}
+
+public interface IManagedService<TSettings> : IManagedService where TSettings : notnull
+{
+    void ValidateStart(TSettings settings);
+    Task StartAsync(TSettings settings);
+    async Task RestartAsync(TSettings settings)
     {
         await StopAsync().ConfigureAwait(false);
         await StartAsync(settings).ConfigureAwait(false);
@@ -47,14 +51,22 @@ public sealed class ServiceManager(IEnumerable<IManagedService> services)
 
     public IEnumerable<IManagedService> Services => _entries.Values.Select(e => e.Service);
 
-    public Task StartAsync(string id, ServerSettings settings, CancellationToken token = default) =>
-        RunAsync(id, service => service.StartAsync(settings), token);
+    public Task StartAsync<TSettings>(string id, TSettings settings, CancellationToken token = default)
+        where TSettings : notnull =>
+        RunAsync(id, service => RequireService<TSettings>(service).StartAsync(settings), token);
+
+    private static IManagedService<TSettings> RequireService<TSettings>(IManagedService service)
+        where TSettings : notnull =>
+        service as IManagedService<TSettings> ?? throw new ArgumentException(
+            $"Settings of type {typeof(TSettings).Name} cannot be used with {service.DisplayName} ({service.Id}).");
 
     public Task StopAsync(string id) => RunAsync(id, service => service.StopAsync());
 
-    public Task RestartAsync(string id, ServerSettings settings, CancellationToken token = default) =>
-        RunAsync(id, async service =>
+    public Task RestartAsync<TSettings>(string id, TSettings settings, CancellationToken token = default)
+        where TSettings : notnull =>
+        RunAsync(id, async entry =>
         {
+            var service = RequireService<TSettings>(entry);
             if (!service.IsRunning) throw new InvalidOperationException("Start the service before restarting it.");
             // Reject invalid settings before dropping any live connections.
             service.ValidateStart(settings);

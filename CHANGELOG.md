@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-No changes yet.
+### 1.2.0 development
+
+- A built-in service catalog creates a separate TCP listener for each existing profile.
+- Services can use their own configuration types. Passing the wrong settings to a running service leaves its connections intact.
+- Development builds send `MONSTERCORE/1.2.0` as the TCP greeting.
 
 ## [1.1.0](https://github.com/Monsterbotd/MonsterCore/releases/tag/1.1.0) — 2026-12-16
 

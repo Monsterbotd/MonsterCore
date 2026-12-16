@@ -215,13 +215,27 @@ Check(server.Statistics == default, "Restart resets counters");
 await server.StopAsync();
 
 var tcp = new ServerManager(server);
-var other = new TestService();
+var testType = new ServiceType("test", "Test service", (id, _) => new TestService(id));
+var catalog = new ServiceCatalog([ServiceCatalog.Tcp, testType]);
+var other = catalog.Create<TestService>("TEST", "independent", log);
+Check(catalog.Types.Count == 2 && other.Id == "independent", "Service type and instance identity are independent");
+try { _ = new ServiceCatalog([testType, testType with { Id = "TEST" }]); throw new Exception("Duplicate type accepted"); }
+catch (ArgumentException) { Check(true, "Duplicate service types are rejected regardless of case"); }
+try { catalog.Create<IManagedService>("unknown", "missing", log); throw new Exception("Unknown type accepted"); }
+catch (NotSupportedException) { Check(true, "Unknown service types never fall back to TCP"); }
 var services = new ServiceManager([tcp, other]);
 var local = new ServerSettings { Address = "127.0.0.1", Port = testPort };
 Check(services.Services.Count() == 2, "Two managed services registered");
 try { _ = new ServiceManager([tcp, tcp]); throw new Exception("Duplicate ID accepted"); }
 catch (ArgumentException) { Check(true, "Duplicate service IDs rejected"); }
-await services.StartAsync(other.Id, local);
+try { await services.StartAsync(other.Id, local); throw new Exception("Unexpected TCP settings accepted"); }
+catch (ArgumentException) { Check(!other.IsRunning, "Non-TCP service rejects TCP settings before startup"); }
+await services.StartAsync(other.Id, new TestSettings("first"));
+Check(other.IsRunning && other.Label == "first", "Service starts with its own non-network settings");
+try { await services.RestartAsync(other.Id, new TestSettings("")); throw new Exception("Invalid label accepted"); }
+catch (ArgumentException) { Check(other.IsRunning && other.Label == "first", "Invalid service settings preserve the active instance"); }
+await services.RestartAsync(other.Id, new TestSettings("second"));
+Check(other.IsRunning && other.Label == "second", "Default restart applies non-network settings");
 await services.StartAsync(tcp.Id, local);
 using (var connected = new TcpClient())
 {
@@ -230,6 +244,8 @@ using (var connected = new TcpClient())
     var bytes = new byte[welcomeBytes];
     await connected.GetStream().ReadExactlyAsync(bytes, deadline.Token);
     Check(Encoding.UTF8.GetString(bytes) == welcome, "Managed TCP greeting");
+    try { await services.RestartAsync(tcp.Id, new TestSettings("wrong")); throw new Exception("Wrong settings accepted"); }
+    catch (ArgumentException) { Check(tcp.IsRunning && tcp.ConnectionCount == 1, "Wrong service type preserves the live TCP connection"); }
     try { await services.RestartAsync(tcp.Id, local with { Port = 0 }); throw new Exception("Invalid restart accepted"); }
     catch (InvalidDataException) { Check(tcp.IsRunning && tcp.ConnectionCount == 1, "Invalid restart preserves connections"); }
     using (var occupied = new TcpListener(IPAddress.Loopback, 0))
@@ -275,7 +291,7 @@ try
     using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
     var primary = new SettingsStore(Path.Combine(sandbox.FullName, "settings.json"));
     primary.Save(local);
-    var profiles = new TcpProfiles(primary, registry, (_, _) => log);
+    var profiles = new TcpProfiles(primary, registry, (_, _) => log, catalog);
     var first = profiles.Primary;
     Check(profiles.Dashboard() is { Servers: 1, Running: 0, Capacity: 0, Clients: 0, FailedStarts: 0 },
         "Dashboard opens idle without counting offline capacity");
@@ -360,7 +376,7 @@ try
     Check(first.Server.IsRunning && !second.Server.IsRunning, "Stopping one listener preserves the other");
     Check(profiles.Dashboard() is { Running: 1, Capacity: 100, Clients: 1, Totals.Received: 50 },
         "Stopped servers retain traffic but contribute no capacity");
-    var restored = new TcpProfiles(primary, new ServiceManager([]), (_, _) => log);
+    var restored = new TcpProfiles(primary, new ServiceManager([]), (_, _) => log, catalog);
     Check(restored.All.Count == 2 && restored.All[1].Server.Id == second.Server.Id &&
         restored.All[1].Store.Current == draft.Current, "Service identity, configuration and auto-start survive reload");
     var started = await profiles.RunAllAsync(ServerAction.Start);
@@ -465,13 +481,22 @@ finally
     sandbox.Delete(recursive: true);
 }
 
-sealed class TestService : IManagedService
+sealed record TestSettings(string Label);
+
+sealed class TestService(string id) : IManagedService<TestSettings>
 {
-    public string Id => "test";
+    public string Id => id;
     public string DisplayName => "Test service";
     public bool IsRunning { get; private set; }
-    public void ValidateStart(ServerSettings settings) => settings.Validate();
-    public Task StartAsync(ServerSettings settings) { IsRunning = true; return Task.CompletedTask; }
+    public string? Label { get; private set; }
+    public void ValidateStart(TestSettings settings) => ArgumentException.ThrowIfNullOrWhiteSpace(settings.Label);
+    public Task StartAsync(TestSettings settings)
+    {
+        ValidateStart(settings);
+        Label = settings.Label;
+        IsRunning = true;
+        return Task.CompletedTask;
+    }
     public Task StopAsync() { IsRunning = false; return Task.CompletedTask; }
 }
 

@@ -8,10 +8,10 @@ namespace MonsterCore.Core.Hosting;
 
 public sealed record BindingChoice(string Address, string Label);
 
-public sealed class ServerManager : IManagedService
+public sealed class ServerManager : IManagedService<ServerSettings>
 {
     public string Id { get; }
-    public string DisplayName => "TCP Server";
+    public string DisplayName => ServiceCatalog.Tcp.DisplayName;
     public ServerSettings? ActiveSettings { get; private set; }
     private readonly TcpServer _tcpServer;
 
@@ -50,7 +50,7 @@ public sealed class ServerManager : IManagedService
         finally { if (!IsRunning) ActiveSettings = null; }
     }
 
-    async Task IManagedService.RestartAsync(ServerSettings settings)
+    async Task IManagedService<ServerSettings>.RestartAsync(ServerSettings settings)
     {
         try
         {
