@@ -7,6 +7,8 @@ The first launch imports existing ServerHost preferences, including automatic
 startup. The original profile remains untouched. The TCP greeting now begins
 with MONSTERCORE. Clients that validate the previous greeting need updating.
 
+<img width="1196" height="809" alt="Screenshot 2026-12-15 193318" src="https://github.com/user-attachments/assets/ac57691b-2eaf-4fa9-8b3e-a6ca4f8c2f61" />
+
 ## Current features
 
 - Start/stop TCP listener
