@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-No changes yet.
+- New profiles default to loopback. Choose Local, LAN or Public in the service wizard and Network tab. Existing non-loopback profiles retain their binding under Legacy.
+- LAN enforces the selected private subnet alongside custom IP rules. Public requires a specific adapter and mutual TLS with Windows trust.
+- Refresh adapters, check outgoing IPv4 through ipify on demand and review firewall and router guidance.
+- The development TCP greeting is now `MONSTERCORE/1.4.0` followed by a newline.
 
 ## [1.3.0](https://github.com/Monsterbotd/MonsterCore/releases/tag/1.3.0)
 

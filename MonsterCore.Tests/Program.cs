@@ -55,7 +55,7 @@ try
     var path = Path.Combine(temp.FullName, "settings.json");
     var store = new SettingsStore(path);
     store.Load();
-    Check(store.Current == new ServerSettings() && !store.Current.AutoStart, "First run defaults to offline");
+    Check(store.Current.Address == "127.0.0.1" && !store.Current.AutoStart, "First run defaults to offline and loopback");
     var profile = new ServerSettings
     {
         Name = "Local test", Description = "Integration tests", Address = "127.0.0.1",
@@ -64,6 +64,26 @@ try
         LogFolder = temp.FullName, MinimizeToTray = true, StartMinimized = true, ConfirmExit = true
     };
     store.Save(profile);
+    var file = Path.Combine(temp.FullName, "hosting.json");
+    var lan = profile with { Hosting = HostingMode.Lan, Address = "192.168.2.14" };
+    var tls = new MutualTls(new string('A', 64), new string('B', 64));
+    var internet = lan with { Hosting = HostingMode.Public, Security = tls };
+    foreach (var valid in new[] { lan, internet, profile with { Hosting = HostingMode.Local },
+        profile with { Address = "0.0.0.0" } })
+    {
+        SettingsStore.Write(file, valid);
+        Check(SettingsStore.Read(file) == valid, $"{valid.HostingLabel} profile keeps its network settings");
+    }
+    Check(!internet.HasSameNetwork(lan with { Security = tls }), "Mode-only edits need a listener restart");
+    foreach (var bad in new[] { lan with { Address = "8.8.8.8" }, lan with { Address = "0.0.0.0" },
+        lan with { Hosting = HostingMode.Local }, internet with { Security = null },
+        internet with { Security = tls with { LocalTest = true } }, internet with { Address = "127.0.0.1" },
+        internet with { Address = "0.0.0.0" }, lan with { Hosting = (HostingMode)88 } })
+    {
+        try { bad.Validate(); throw new Exception("Unsafe mode accepted"); }
+        catch (InvalidDataException) { }
+    }
+    Check(true, "Mode validation rejects invalid bindings, plain public TCP and test trust");
     var loaded = new SettingsStore(path);
     loaded.Load();
     Check(loaded.Current == profile && loaded.Warning == null, "All settings persist across launches");

@@ -1,4 +1,8 @@
 using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using MonsterCore.Networking.Tcp;
 using System.Windows;
 using MonsterCore.Shared;
 using System.Windows.Controls;
@@ -9,6 +13,76 @@ namespace MonsterCore.App;
 public partial class TcpNetworkEditor : UserControl
 {
     public TcpNetworkEditor() => InitializeComponent();
+
+    private sealed record Option(HostingMode? Value, string Label);
+    private string? _legacy;
+    private HostingMode? Selected => (Mode.SelectedItem as Option)?.Value;
+
+    private void ModeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Mode.SelectedItem == null) return;
+        var mode = Selected;
+        bool external = mode == HostingMode.Public;
+        ModeHint.Text = mode switch
+        {
+            HostingMode.Local => "Only applications on this PC can connect.",
+            HostingMode.Lan => "Allow only private IPv4 sources on this adapter’s subnet. Your IP rules can restrict access further.",
+            HostingMode.Public => "Requires mutual TLS and Windows-trusted certificates. Select the local adapter that will receive connections.",
+            _ => "Existing binding with no LAN restriction. Other networks may reach it. Choose a mode to migrate."
+        };
+        PublicTools.Visibility = external ? Visibility.Visible : Visibility.Collapsed;
+        Guidance.Visibility = mode == HostingMode.Local ? Visibility.Collapsed : Visibility.Visible;
+        GuideText.Text = "In Windows Defender Firewall with Advanced Security, review Inbound Rules for MonsterCore.exe. Limit access to the TCP port above, intended remote addresses and active network profile. Keep the firewall enabled. " +
+            (external ? "Before considering router forwarding, verify trusted certificates and access rules on your LAN. For IPv4 NAT, reserve the selected adapter address and map only the required TCP port to it. Carrier-grade NAT may prevent incoming connections. No changes are made automatically."
+                      : "For LAN use, restrict the rule to the local subnet on a private network. Leave router forwarding off.");
+        if (external) RequireTls.IsChecked = true;
+        RequireTls.IsEnabled = !external;
+        Local.IsEnabled = PairButton.IsEnabled = mode == HostingMode.Local;
+        if (!Local.IsEnabled) Local.IsChecked = false;
+        BindAdapters(Adapter.SelectedValue as string);
+    }
+
+    private void RefreshAdapters(object sender, RoutedEventArgs e) => BindAdapters(Adapter.SelectedValue as string);
+
+    private void BindAdapters(string? preferred, bool loading = false)
+    {
+        var choices = ServerManager.GetBindings().Where(x => Selected switch
+        {
+            HostingMode.Local => x.Address == "127.0.0.1",
+            HostingMode.Lan => x.Prefix > 0 && AddressRules.IsPrivate(x.Address),
+            HostingMode.Public => x.Prefix > 0,
+            _ => x.Address == _legacy
+        }).ToList();
+        var target = Selected switch { HostingMode.Local => "127.0.0.1", null => _legacy, _ => preferred };
+        bool missing = target != null && !choices.Any(x => x.Address == target);
+        if (missing && (loading || Selected == null))
+            choices.Add(new BindingChoice(target!, $"Unavailable ({target})"));
+        Adapter.ItemsSource = choices;
+        Adapter.IsEnabled = Selected is HostingMode.Public or HostingMode.Lan;
+        Adapter.SelectedValue = target;
+        AdapterHint.Text = choices.Count == 0 ? "No matching adapter. Connect to a network and refresh."
+            : missing && Adapter.SelectedItem != null ? "This saved address is unavailable. Startup will stop until it returns."
+            : Adapter.IsEnabled ? "Select an adapter before saving. Restart to apply changes." : "";
+        AdapterHint.Visibility = AdapterHint.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private static readonly HttpClient IpClient = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+        { Timeout = TimeSpan.FromSeconds(6), MaxResponseContentBufferSize = 128 };
+
+    private async void LookupClick(object sender, RoutedEventArgs e)
+    {
+        Lookup.IsEnabled = false;
+        Result.Text = "Checking…";
+        try
+        {
+            var text = (await IpClient.GetStringAsync("https://api.ipify.org/")).Trim();
+            Result.Text = IPAddress.TryParse(text, out var ip) && ip.AddressFamily == AddressFamily.InterNetwork
+                && ip.ToString() == text ? text : "Invalid response";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        { Result.Text = "Lookup unavailable"; }
+        finally { Lookup.IsEnabled = true; }
+    }
 
     private void Reload(object? sender, RoutedEventArgs? e)
     {
@@ -54,11 +128,15 @@ public partial class TcpNetworkEditor : UserControl
 
     public void Populate(ServerSettings settings)
     {
-        var choices = ServerManager.GetBindings();
-        if (!choices.Any(x => x.Address == settings.Address))
-            choices.Add(new BindingChoice(settings.Address, $"Unavailable ({settings.Address})"));
-        Adapter.ItemsSource = choices;
-        Adapter.SelectedValue = settings.Address;
+        Result.Text = "Not checked";
+        _legacy = settings.Hosting == null && settings.Address != "127.0.0.1" ? settings.Address : null;
+        var modes = new List<Option> { new(HostingMode.Local, "Local · This PC only"),
+            new(HostingMode.Lan, "LAN · Private subnet"), new(HostingMode.Public, "Public · Mutual TLS") };
+        if (_legacy != null) modes.Add(new(null, "Legacy · Existing binding"));
+        Mode.ItemsSource = modes;
+        HostingMode? current = _legacy == null ? settings.Hosting ?? HostingMode.Local : null;
+        Mode.SelectedItem = modes.Single(x => x.Value == current);
+        BindAdapters(settings.Address, true);
         Port.Text = settings.Port.ToString();
         Limit.Text = settings.MaxClients.ToString();
         RequireTls.IsChecked = settings.Security != null;
@@ -82,7 +160,7 @@ public partial class TcpNetworkEditor : UserControl
         int failures = 5;
         if (RequireTls.IsChecked == true && !int.TryParse(Failures.Text, out failures))
             throw new InvalidDataException("Enter a whole number of TLS failures per minute.");
-        return settings with { Address = address, Port = port, MaxClients = limit, IdleSeconds = idle,
+        return settings with { Hosting = Selected, Address = address, Port = port, MaxClients = limit, IdleSeconds = idle,
             Access = Allow.Text.Trim().Length + Block.Text.Trim().Length == 0 ? null : new(Allow.Text.Trim(), Block.Text.Trim()),
             Security = RequireTls.IsChecked == true
                 ? new(ServerHash.Text.Trim().ToUpperInvariant(), ClientHash.Text.Trim().ToUpperInvariant(), failures, Local.IsChecked == true)

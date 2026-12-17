@@ -5,6 +5,29 @@ namespace MonsterCore.Networking.Tcp;
 
 public sealed record AddressRules(string Allow, string Block)
 {
+    // Derived from the live adapter on every start. Never trust a profile-supplied subnet.
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal IPNetwork? LanSubnet { get; private init; }
+
+    private static readonly IPNetwork[] PrivateRanges =
+        [IPNetwork.Parse("10.0.0.0/8"), IPNetwork.Parse("172.16.0.0/12"), IPNetwork.Parse("192.168.0.0/16")];
+
+    public static bool IsPrivate(string address) =>
+        IPAddress.TryParse(address, out var ip) && PrivateRanges.Any(range => range.Contains(ip));
+
+    public AddressRules ForLan(string address, int prefix)
+    {
+        if (!IsPrivate(address) || prefix is < 1 or > 32)
+            throw new InvalidDataException("Select a private IPv4 adapter with a valid network prefix.");
+        var ip = IPAddress.Parse(address);
+        var range = PrivateRanges.Single(r => r.Contains(ip));
+        prefix = Math.Max(prefix, range.PrefixLength);
+        var bytes = ip.GetAddressBytes();
+        for (int bit = prefix; bit < 32; bit++)
+            bytes[bit / 8] &= (byte)~(128 >> (bit % 8));
+        return this with { LanSubnet = new IPNetwork(new IPAddress(bytes), prefix) };
+    }
+
     internal (IPNetwork[] Allowed, IPNetwork[] Blocked) Compile() => (Parse(Allow), Parse(Block));
 
     public void Validate() => Compile();
@@ -37,6 +60,7 @@ internal sealed class AdmissionRules(AddressRules? rules, int failureLimit, Time
     public string? Denial(IPAddress? ip)
     {
         if (ip == null) return rules != null || failureLimit > 0 ? "unknown address" : null;
+        if (rules?.LanSubnet is { } subnet && !subnet.Contains(ip)) return "outside LAN subnet";
         if (_ranges.Blocked.Any(n => n.Contains(ip))) return "blocked address";
         if (_ranges.Allowed.Length > 0 && !_ranges.Allowed.Any(n => n.Contains(ip))) return "outside allowlist";
         if (failureLimit == 0) return null;

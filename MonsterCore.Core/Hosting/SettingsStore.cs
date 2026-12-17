@@ -9,11 +9,22 @@ namespace MonsterCore.Core.Hosting;
 
 public sealed record RecoveryPolicy(int Attempts = 3, int DelaySeconds = 10);
 
+public enum HostingMode { Local, Lan, Public }
+
 public sealed record ServerSettings
 {
     public string Name { get; init; } = "MonsterCore";
     public string Description { get; init; } = "";
-    public string Address { get; init; } = "0.0.0.0";
+    public string Address { get; init; } = "127.0.0.1";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HostingMode? Hosting { get; init; }
+    [JsonIgnore]
+    public string HostingLabel => Hosting switch
+    {
+        HostingMode.Public => "Public",
+        HostingMode.Lan => "LAN",
+        _ => Address == "127.0.0.1" ? "Local" : "Legacy"
+    };
     public int Port { get; init; } = 42000;
     public int MaxClients { get; init; } = 100;
     public int IdleSeconds { get; init; }
@@ -38,7 +49,7 @@ public sealed record ServerSettings
     public int RetentionDays { get; init; } = 14;
     public string LogFolder { get; init; } = Path.Combine(AppContext.BaseDirectory, "Logs");
 
-    public bool HasSameNetwork(ServerSettings other) => Address == other.Address && Port == other.Port
+    public bool HasSameNetwork(ServerSettings other) => Hosting == other.Hosting && Address == other.Address && Port == other.Port
         && MaxClients == other.MaxClients && IdleSeconds == other.IdleSeconds && Security == other.Security && Access == other.Access;
 
     public void Validate()
@@ -58,6 +69,17 @@ public sealed record ServerSettings
                     throw new InvalidDataException("Use a single line of up to 48 characters for a client name.");
             }
         }
+        if (Hosting is { } mode && !Enum.IsDefined(mode))
+            throw new InvalidDataException("Choose a valid hosting mode.");
+        if (Hosting == HostingMode.Local && Address != "127.0.0.1")
+            throw new InvalidDataException("Local hosting requires 127.0.0.1.");
+        if (Hosting is HostingMode.Lan or HostingMode.Public &&
+            (!IPAddress.TryParse(Address, out var bind) || IPAddress.IsLoopback(bind) || bind.Equals(IPAddress.Any)))
+            throw new InvalidDataException("Select a specific network adapter.");
+        if (Hosting == HostingMode.Lan && !AddressRules.IsPrivate(Address))
+            throw new InvalidDataException("LAN hosting requires a private IPv4 adapter.");
+        if (Hosting == HostingMode.Public && Security is not { LocalTest: false })
+            throw new InvalidDataException("Public hosting requires mutual TLS with Windows trust.");
         Access?.Validate();
         Security?.Validate();
         if (Security?.LocalTest == true && Address != "127.0.0.1")
@@ -89,7 +111,7 @@ public sealed class SettingsStore(string filePath, ServerSettings? initial = nul
     {
         WriteIndented = true,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        Converters = { new JsonStringEnumConverter<LogLevel>(allowIntegerValues: false) }
+        Converters = { new JsonStringEnumConverter<HostingMode>(allowIntegerValues: false), new JsonStringEnumConverter<LogLevel>(allowIntegerValues: false) }
     };
 
     // The same cross-process lock covers the version check and the atomic file replacement.

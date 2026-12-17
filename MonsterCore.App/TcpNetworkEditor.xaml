@@ -2,19 +2,36 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
  <StackPanel>
+  <DockPanel Margin="0,0,0,6">
+   <TextBlock Text="Hosting mode" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
+   <Button Content="Refresh adapters" HorizontalAlignment="Right" Padding="10,5" Click="RefreshAdapters"/>
+  </DockPanel>
+  <ComboBox x:Name="Mode" AutomationProperties.Name="Hosting mode" DisplayMemberPath="Label" SelectionChanged="ModeChanged"/>
+  <TextBlock x:Name="ModeHint" TextWrapping="Wrap" Foreground="#BFD1E5" Margin="0,6,0,12"/>
   <TextBlock Text="Listen on" Margin="0,0,0,5"/>
   <ComboBox x:Name="Adapter" AutomationProperties.Name="Listen on" DisplayMemberPath="Label" SelectedValuePath="Address"/>
-  <TextBlock Text="Choose This PC only for local testing. A specific address must be available at startup." TextWrapping="Wrap" Margin="0,6,0,16" Foreground="#ADC0D7"/>
+  <TextBlock x:Name="AdapterHint" TextWrapping="Wrap" Margin="0,6,0,12" Foreground="#F6C77A"/>
+  <StackPanel x:Name="PublicTools" Visibility="Collapsed" Margin="0,0,0,12">
+   <TextBlock TextWrapping="Wrap" Foreground="#ADC0D7" Text="An optional HTTPS request to api.ipify.org reveals your outgoing IP to that service. A VPN or shared internet connection can affect the result."/>
+   <WrapPanel Margin="0,6,0,0">
+    <Button x:Name="Lookup" Content="Check public IPv4" Click="LookupClick" Padding="10,6"/>
+    <TextBox x:Name="Result" IsReadOnly="True" AutomationProperties.Name="Public IPv4 result" Width="212" Margin="8,0,0,0" Text="Not checked"/>
+   </WrapPanel>
+   <TextBlock Text="This does not test incoming connections." Foreground="#F6C77A" Margin="0,5,0,0"/>
+  </StackPanel>
   <UniformGrid Columns="3">
    <StackPanel Margin="0,0,10,0"><TextBlock Text="TCP port"/><TextBox x:Name="Port" AutomationProperties.Name="TCP port"/></StackPanel>
    <StackPanel Margin="0,0,10,0"><TextBlock Text="Max clients"/><TextBox x:Name="Limit" AutomationProperties.Name="Max clients"/></StackPanel>
    <StackPanel><TextBlock Text="Idle timeout (seconds)"/><TextBox x:Name="Idle" AutomationProperties.Name="Idle timeout in seconds"/></StackPanel>
   </UniformGrid>
   <TextBlock Text="Set idle timeout to 0 to keep idle connections open." Foreground="#ADC0D7" Margin="0,12"/>
+  <Expander x:Name="Guidance" Header="Firewall and router guidance" Foreground="#DCEAF9" Margin="0,0,0,12">
+   <TextBlock x:Name="GuideText" TextWrapping="Wrap" Foreground="#BFD1E5" Margin="4,8,4,0"/>
+  </Expander>
   <Separator Margin="0,4,0,14" Background="#34465F"/>
   <TextBlock Text="IP access" FontSize="17" FontWeight="SemiBold"/>
   <TextBlock Foreground="#ADC0D7" TextWrapping="Wrap" Margin="0,4,0,8" Text="Use IPv4 addresses or networks such as 192.168.1.0/24, separated by commas. Blocked entries always win."/>
-  <TextBlock Text="Allow only (empty allows all)"/>
+  <TextBlock Text="Allow only (empty keeps mode defaults)"/>
   <TextBox x:Name="Allow" AutomationProperties.Name="Allowed IPv4 addresses" MaxLength="4096"/>
   <TextBlock Text="Block" Margin="0,8,0,0"/>
   <TextBox x:Name="Block" AutomationProperties.Name="Blocked IPv4 addresses" MaxLength="4096"/>
@@ -23,7 +40,7 @@
   <TextBlock Foreground="#F6C77A" TextWrapping="Wrap" Text="With TLS off, allowed connections are unencrypted and clients do not authenticate."/>
   <StackPanel IsEnabled="{Binding IsChecked, ElementName=RequireTls}" Margin="0,12,0,0">
    <WrapPanel>
-    <Button Content="Create local test pair" Click="CreatePair" Padding="9,6"/>
+    <Button x:Name="PairButton" Content="Create local test pair" Click="CreatePair" Padding="9,6"/>
     <Button Content="Refresh certificates" Click="Reload" Padding="9,6"/>
    </WrapPanel>
    <CheckBox x:Name="Local" Content="Local test trust (127.0.0.1 only)" Margin="0,12,0,4"/>

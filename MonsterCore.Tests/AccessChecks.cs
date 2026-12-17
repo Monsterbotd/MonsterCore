@@ -14,6 +14,16 @@ internal static class AccessChecks
     public static void Run(Action<bool, string> check)
     {
         var clock = new Clock();
+        var lan = new AdmissionRules(new AddressRules("192.168.0.0/16", "192.168.1.9")
+            .ForLan("192.168.1.22", 25), 0, clock);
+        check(lan.Denial(IPAddress.Parse("192.168.1.8")) == null &&
+            lan.Denial(IPAddress.Parse("192.168.1.9")) == "blocked address" &&
+            lan.Denial(IPAddress.Parse("192.168.1.128")) == "outside LAN subnet" &&
+            lan.Denial(null) != null, "LAN restricts a broad allowlist to the adapter prefix and honors blocks");
+        var narrow = new AdmissionRules(new AddressRules("10.1.0.7", "").ForLan("10.1.0.2", 24), 0, clock);
+        check(narrow.Denial(IPAddress.Parse("10.1.0.8")) == "outside allowlist", "LAN honors a narrower allowlist");
+        var wide = new AdmissionRules(new AddressRules("", "").ForLan("172.16.0.1", 8), 0, clock);
+        check(wide.Denial(IPAddress.Parse("172.32.0.1")) != null, "Wide adapter prefixes stay inside private ranges");
         var rules = new AddressRules("192.168.5.0/24, 127.0.0.1", "192.168.5.12");
         var guard = new AdmissionRules(rules, 2, clock);
         var first = IPAddress.Parse("192.168.5.11");

@@ -6,7 +6,7 @@ using MonsterCore.Shared.Models;
 
 namespace MonsterCore.Core.Hosting;
 
-public sealed record BindingChoice(string Address, string Label);
+public sealed record BindingChoice(string Address, string Label, int Prefix = 0);
 
 public sealed class ServerManager : IManagedService<ServerSettings>
 {
@@ -58,7 +58,7 @@ public sealed class ServerManager : IManagedService<ServerSettings>
         try
         {
             await _tcpServer.RestartAsync(IPAddress.Parse(settings.Address), settings.Port,
-                settings.MaxClients, settings.IdleSeconds, settings.Security, settings.Access).ConfigureAwait(false);
+                settings.MaxClients, settings.IdleSeconds, settings.Security, ListenerRules(settings)).ConfigureAwait(false);
             ActiveSettings = settings;
         }
         finally { if (!IsRunning) ActiveSettings = null; }
@@ -82,12 +82,21 @@ public sealed class ServerManager : IManagedService<ServerSettings>
                 {
                     var ip = entry.Address;
                     if (ip.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(ip)) continue;
-                    choices.Add(new(ip.ToString(), $"{adapter.Name} ({ip})"));
+                    choices.Add(new(ip.ToString(), $"{adapter.Name} ({ip}/{entry.PrefixLength})", entry.PrefixLength));
                 }
             }
         }
         catch (NetworkInformationException) { }
         return choices;
+    }
+
+    private static AddressRules? ListenerRules(ServerSettings settings)
+    {
+        settings.Validate();
+        if (settings.Hosting != HostingMode.Lan) return settings.Access;
+        var matches = GetBindings().Where(x => x.Address == settings.Address).ToArray();
+        if (matches.Length != 1) throw new InvalidOperationException("Select an available, unique LAN adapter.");
+        return (settings.Access ?? new AddressRules("", "")).ForLan(settings.Address, matches[0].Prefix);
     }
 
     public void ValidateStart(ServerSettings settings)
@@ -105,7 +114,7 @@ public sealed class ServerManager : IManagedService<ServerSettings>
 
     private async Task StartCoreAsync(ServerSettings settings, CancellationToken token)
     {
-        await _tcpServer.StartAsync(IPAddress.Parse(settings.Address), settings.Port, settings.MaxClients, settings.IdleSeconds, token, settings.Security, settings.Access).ConfigureAwait(false);
+        await _tcpServer.StartAsync(IPAddress.Parse(settings.Address), settings.Port, settings.MaxClients, settings.IdleSeconds, token, settings.Security, ListenerRules(settings)).ConfigureAwait(false);
         ActiveSettings = settings;
     }
 

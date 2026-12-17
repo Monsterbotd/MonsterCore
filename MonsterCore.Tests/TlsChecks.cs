@@ -18,7 +18,7 @@ internal static class TlsChecks
             second.GetCertHashString(HashAlgorithmName.SHA256) + "\n" + client.GetCertHashString(HashAlgorithmName.SHA256));
         try { (policy with { ClientSha256 = policy.ClientSha256 + "\n" + policy.Clients()[0] }).Validate(); throw new Exception("Duplicate pin"); }
         catch (InvalidDataException) { check(true, "Duplicate client pins rejected"); }
-        try { new ServerSettings { Security = policy with { LocalTest = true } }.Validate(); throw new Exception("Local trust on LAN"); }
+        try { new ServerSettings { Address = "192.168.1.2", Security = policy with { LocalTest = true } }.Validate(); throw new Exception("Local trust on LAN"); }
         catch (InvalidDataException) { check(true, "Local test trust restricted to loopback"); }
         try { (policy with { FailureLimit = 0 }).Validate(); throw new Exception("Zero limit"); }
         catch (InvalidDataException) { check(true, "Invalid TLS failure limit rejected"); }

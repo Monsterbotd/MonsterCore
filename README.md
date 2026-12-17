@@ -1,16 +1,15 @@
-# MonsterCore 1.3.0
+# MonsterCore 1.4.0-dev
 
 [Changelog](CHANGELOG.md) · [Download the latest release](https://github.com/Monsterbotd/MonsterCore/releases/latest)
 
 Windows server-hosting foundation built with C#, WPF, .NET 10, the .NET Generic Host, and an asynchronous TCP listener.
 
-TCP is the only built-in service. Version 1.3.0 adds optional mutual TLS,
-IPv4 access rules and a Security page for managing client certificates.
-Existing 1.2.0 profiles retain their settings and continue using plain TCP.
+TCP is the only built-in service. This development build adds hosting modes
+to the service wizard and Network tab. The latest stable release is 1.3.0.
 
 Before upgrading, close MonsterCore and back up `%LOCALAPPDATA%\MonsterCore`.
 Restore that backup if you roll back. Older versions may reject newer fields.
-Clients that check the greeting must expect `MONSTERCORE/1.3.0` followed by a newline.
+Clients that check the greeting must expect `MONSTERCORE/1.4.0` followed by a newline.
 
 Open MonsterCore.sln or run setup.ps1 from the repository root.
 The first launch imports existing ServerHost preferences, including automatic
@@ -32,6 +31,32 @@ process, and network traffic combines all managed TCP listeners.
 Hover over **Health** for details about failed starts, pending restarts, full
 listeners, settings and file logging. Choose **Manage servers** to select a
 server, then **Overview** to see its own counters and session controls.
+
+## Network configuration
+
+Open **Services > Configure > Network** or add a TCP service. Restart a running
+service after saving network changes. **Live vs saved** compares the modes.
+
+| Hosting mode | Listening address | Access |
+| --- | --- | --- |
+| Local | 127.0.0.1 | This PC only. Local test certificates are available here. |
+| LAN | A private IPv4 adapter | Only private source addresses in the selected subnet, subject to your allow and block lists. |
+| Public | A specific adapter on this PC | Requires Windows-trusted mutual TLS and authorized client certificates. |
+
+**Refresh adapters** updates the choices. A missing adapter address stops startup.
+LAN recalculates the subnet at each start. VPNs, proxies and routers that rewrite
+source addresses can affect which peers appear local. Use mutual TLS to verify identity.
+
+Existing non-loopback profiles display **Legacy** and keep their original binding
+and access rules until you change modes. Legacy profiles may listen on all interfaces.
+Review them before enabling automatic startup. Back up profiles before editing them
+because 1.3.0 cannot load the new Hosting field.
+
+**Check public IPv4** sends an HTTPS request to api.ipify.org only when clicked.
+The result identifies the outbound connection and may belong to a VPN or shared
+gateway. It does not establish inbound reachability or change the listener.
+The firewall and router guidance is informational. Keep this development build
+on trusted networks while testing. MonsterCore makes no firewall or router changes.
 
 ## Running multiple TCP servers
 
@@ -74,7 +99,7 @@ running listeners. Version 1.0.0 hosts only the primary server.
 
 - Start/stop TCP listener
 - Configurable TCP port
-- Configurable IPv4 binding (default all local interfaces)
+- Configurable IPv4 binding (new profiles default to loopback)
 - Displays a local IPv4 address
 - Live connected-client count
 - Connected-client list
@@ -240,7 +265,7 @@ denied. This limit does not apply to plain TCP.
    Save and start or restart. Note the server fingerprint prefix.
 3. Open the test client, choose **Refresh**, then select the **Local pair**
    with the matching server prefix. Enter the service port and connect.
-   Check for the 1.3.0 greeting and the authentication event in **Logs**.
+   Check for the 1.4.0 greeting and the authentication event in **Logs**.
 
 Local test trust uses only the selected certificates on 127.0.0.1. There is no
 issuer revocation check for these self-signed test certificates. Replace the
@@ -359,7 +384,7 @@ Launch MonsterCore.App and choose Services, select a server and click Start. In 
 `dotnet run --project MonsterCore.TestClient`. Connect to 127.0.0.1 on port 42000.
 Choose 1 to 10 clients on loopback, or one client for another IP. The client
 shows combined session totals and individual connection events. Each connection
-receives MONSTERCORE/1.3.0 plus LF (18 bytes). Send to all writes UTF-8 plus LF
+receives MONSTERCORE/1.4.0 plus LF (18 bytes). Send to all writes UTF-8 plus LF
 to every active connection. Check Received on the server after a second.
 The server counts incoming bytes without echoing them. Message logging is off by default. Disconnect Selected
 on the server closes one client. Disconnect on the test client closes all.
@@ -412,7 +437,7 @@ $reader.ReadLine()
 Expected response:
 
 ```text
-MONSTERCORE/1.3.0
+MONSTERCORE/1.4.0
 ```
 
 Keep `$client` open and the UI should show one active connection. Close it with:

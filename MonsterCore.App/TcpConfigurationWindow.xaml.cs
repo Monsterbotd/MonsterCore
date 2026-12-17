@@ -47,10 +47,12 @@ public partial class TcpConfigurationWindow : Window
     {
         var idle = settings.IdleSeconds == 0 ? "Off" : $"{settings.IdleSeconds} s";
         var mode = settings.Security == null ? "Plain TCP" : settings.Security.LocalTest ? "Local test TLS" : "Mutual TLS";
-        var access = settings.Access == null ? "Off" : "On";
+        var access = settings.Hosting == HostingMode.Lan
+            ? settings.Access == null ? "Subnet" : "Subnet + rules"
+            : settings.Access == null ? "Off" : "On";
         var clients = settings.Security?.Clients().Length.ToString() ?? "-";
         var failures = settings.Security?.FailureLimit.ToString() ?? "-";
-        return $"{label}\n{settings.Address}\n{settings.Port}\n{settings.MaxClients}\n{idle}\n{mode}\n{access}\n{clients}\n{failures}";
+        return $"{label}\n{settings.HostingLabel}\n{settings.Address}\n{settings.Port}\n{settings.MaxClients}\n{idle}\n{mode}\n{access}\n{clients}\n{failures}";
     }
 
     private void Populate(ServerSettings settings)
@@ -91,7 +93,9 @@ public partial class TcpConfigurationWindow : Window
             if (_profile.Store.Current.Security != null && draft.Security == null)
                 warnings.Add("Allowed clients will connect without encryption or authentication.");
             if (_profile.Store.Current.Access != null && draft.Access == null)
-                warnings.Add("All IP restrictions will be removed.");
+                warnings.Add("The custom IP rules will be removed.");
+            if (draft.Hosting == HostingMode.Public && _profile.Store.Current.Hosting != HostingMode.Public)
+                warnings.Add("Public mode accepts authorized TLS clients across networks. Review your firewall before starting.");
             var pins = (draft.Security?.Clients() ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (_profile.Identities.Any(c => !pins.Contains(c.Fingerprint)))
                 warnings.Add("Removing certificates disconnects matching sessions now and deletes their names, history and revocation status. Adding a removed fingerprint again grants access.");

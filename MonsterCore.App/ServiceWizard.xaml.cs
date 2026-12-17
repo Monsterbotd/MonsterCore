@@ -47,7 +47,7 @@ public partial class ServiceWizard : Window
         Next.Content = step switch { Step.Details => "Next", Step.Network => "Review", _ => "Create" };
         Scroller.ScrollToTop();
         if (step == Step.Details) ServiceName.Focus();
-        else if (step == Step.Network) Network.Adapter.Focus();
+        else if (step == Step.Network) Network.Mode.Focus();
         else Next.Focus();
     }
 
@@ -82,7 +82,7 @@ public partial class ServiceWizard : Window
                     ReviewDescription.Text = settings.Description;
                     var idle = settings.IdleSeconds == 0 ? "Off" : $"{settings.IdleSeconds} seconds";
                     var startup = settings.AutoStart ? "When MonsterCore opens" : "Off";
-                    Summary.Text = $"{settings.Address}:{settings.Port}\n{settings.MaxClients}\n{idle}\n{startup}";
+                    Summary.Text = $"{settings.HostingLabel}  {settings.Address}:{settings.Port}\n{settings.MaxClients}\n{idle}\n{startup}";
                     Notice.Text = settings.Security != null ? "Mutual TLS required. Only authorized client certificates can connect."
                         : settings.Address == "127.0.0.1" ? "Only this PC can connect."
                         : "Other devices may be able to connect. Use this unencrypted TCP listener only on trusted networks.";
