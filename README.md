@@ -34,7 +34,8 @@ server, then **Overview** to see its own counters and session controls.
 
 ## Hosting dashboard
 
-Choose **Hosting** in the sidebar and select a service. The listener card uses
+Use the same service dropdown on **Overview** and **Hosting**. Switching pages keeps the selected service.
+**Configure** opens its saved settings from either page. The listener card uses
 the live address and TCP port while running. Stopped services show saved settings.
 A pending change appears separately until restart. Copying requires an active
 listener on an available, specific address.

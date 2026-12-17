@@ -510,6 +510,8 @@ public partial class MainWindow : Window
         var single = all ? Visibility.Collapsed : Visibility.Visible;
         Dashboard.Visibility = all || overview || performance ? Visibility.Visible : Visibility.Collapsed;
         Totals.Visibility = all || overview ? Visibility.Visible : Visibility.Collapsed;
+        ServicePicker.Visibility = overview || HostingNav.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (overview) HostScope.Text = "Session controls";
         ControlsPanel.Visibility = overview ? Visibility.Visible : Visibility.Collapsed;
         Range.Visibility = all || performance ? Visibility.Visible : Visibility.Collapsed;
         RunningCard.Visibility = HealthPanel.Visibility = CombinedChart.Visibility = shared;

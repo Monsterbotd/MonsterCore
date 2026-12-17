@@ -140,6 +140,13 @@
      </DockPanel>
     </StackPanel>
    </DockPanel>
+   <DockPanel x:Name="ServicePicker" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,12">
+    <Button DockPanel.Dock="Right" Content="Configure" Click="ConfigureService" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
+    <ComboBox DockPanel.Dock="Left" Width="212" DisplayMemberPath="Name" AutomationProperties.Name="Selected TCP service"
+     ItemsSource="{Binding ItemsSource, ElementName=ServiceList}" SelectedItem="{Binding SelectedItem, ElementName=ServiceList, Mode=TwoWay}"
+     IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
+    <TextBlock x:Name="HostScope" Style="{StaticResource Caption}" Margin="14,0,0,0"/>
+   </DockPanel>
    <Grid>
     <StackPanel x:Name="ServicesPage" Visibility="Collapsed">
      <DockPanel Margin="0,0,0,10">
@@ -307,13 +314,6 @@
     </Grid>
     <ScrollViewer x:Name="HostingPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
      <StackPanel Margin="0,0,6,0">
-      <DockPanel Margin="0,0,0,12">
-       <Button DockPanel.Dock="Right" Content="Configure" Click="ConfigureService" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
-       <ComboBox DockPanel.Dock="Left" Width="212" DisplayMemberPath="Name" AutomationProperties.Name="Hosting service"
-        ItemsSource="{Binding ItemsSource, ElementName=ServiceList}" SelectedItem="{Binding SelectedItem, ElementName=ServiceList, Mode=TwoWay}"
-        IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
-       <TextBlock x:Name="HostScope" Style="{StaticResource Caption}" Margin="14,0,0,0"/>
-      </DockPanel>
       <Border Style="{StaticResource Panel}" Margin="0,0,0,12">
        <StackPanel>
         <DockPanel>
