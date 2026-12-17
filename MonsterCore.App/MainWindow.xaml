@@ -259,7 +259,7 @@
         <TextBlock Text="Max clients" VerticalAlignment="Center"/>
         <TextBox x:Name="LimitBox" Width="78" Margin="10,0,22,0"/>
         <TextBlock Text="Idle timeout (s)" VerticalAlignment="Center"/>
-        <TextBox x:Name="IdleBox" Width="78" Margin="10,0,0,0" ToolTip="0 disables idle timeout"/>
+        <TextBox x:Name="IdleBox" Width="78" Margin="10,0,0,0" ToolTip="0 uses 300 seconds in Public mode and disables the idle timeout otherwise."/>
        </StackPanel>
       </DockPanel>
      </Border>

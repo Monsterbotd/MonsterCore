@@ -105,7 +105,7 @@ public partial class MainWindow : Window
     {
         PortTextBox.Text = s.Port.ToString();
         LimitBox.Text = s.MaxClients.ToString();
-        IdleBox.Text = s.IdleSeconds.ToString();
+        IdleBox.Text = s.EffectiveIdle.ToString();
         LocalIpText.Text = s.Address == "0.0.0.0" ? ServerManager.GetPrimaryLocalIpv4Address() : s.Address;
         LocalIpText.ToolTip = $"Listener address: {s.Address}";
     }
@@ -672,7 +672,8 @@ public partial class MainWindow : Window
         RestartButton.IsEnabled = running && StartStopButton.IsEnabled;
         ServiceEndpoint.Text = $"{active?.Address ?? _store.Current.Address}:{active?.Port.ToString() ?? PortTextBox.Text}";
         ServiceClients.Text = $"{_serverManager.ConnectionCount} / {active?.MaxClients.ToString() ?? LimitBox.Text}";
-        string idle = active?.IdleSeconds.ToString() ?? IdleBox.Text;
+        string idle = active?.EffectiveIdle.ToString() ?? IdleBox.Text;
+        if (idle == "0" && !running && _store.Current.Hosting == HostingMode.Public) idle = "300";
         ServiceTimeout.Text = idle == "0" ? "Off" : $"{idle} s";
         ServiceAuto.Text = _store.Current.AutoStart ? "On" : "Off";
         ServiceHint.Text = recovery.Waiting ? $"Retry {recovery.AttemptsUsed + 1} of {_store.Current.Recovery!.Attempts} in {recovery.SecondsRemaining}s. {_selected.StartError}"

@@ -68,7 +68,11 @@ try
     var lan = profile with { Hosting = HostingMode.Lan, Address = "192.168.2.14" };
     var tls = new MutualTls(new string('A', 64), new string('B', 64));
     var internet = lan with { Hosting = HostingMode.Public, Security = tls };
-    foreach (var valid in new[] { lan, internet, profile with { Hosting = HostingMode.Local },
+    Check(internet.EffectiveLimits == new ConnectionLimits() && internet with { IdleSeconds = 0 } is { EffectiveIdle: 300 }
+        && lan.EffectiveLimits == null, "Public mode supplies required defaults and keeps LAN opt-in");
+    var protectedLan = lan with { Limits = new ConnectionLimits(12, 4, 512, 32, 15, 6) };
+    Check(!protectedLan.HasSameNetwork(lan), "Changing protection needs a restart");
+    foreach (var valid in new[] { protectedLan, lan, internet, profile with { Hosting = HostingMode.Local },
         profile with { Address = "0.0.0.0" } })
     {
         SettingsStore.Write(file, valid);
@@ -204,6 +208,30 @@ var socket = client.GetStream();
 var greeting = new byte[welcomeBytes];
 await socket.ReadExactlyAsync(greeting).AsTask().WaitAsync(TimeSpan.FromSeconds(3));
 Check(Encoding.UTF8.GetString(greeting) == welcome, "TCP greeting");
+await using (var guarded = new TcpServer(new TestLog()))
+{
+    using var probe = new TcpListener(IPAddress.Loopback, 0);
+    probe.Start();
+    int port = ((IPEndPoint)probe.LocalEndpoint).Port;
+    probe.Stop();
+    var manager = new ServerManager(guarded);
+    await manager.StartAsync(new ServerSettings { Port = port, Limits = new ConnectionLimits(MessageKiB: 1) });
+    using var peer = new TcpClient();
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+    await peer.ConnectAsync(IPAddress.Loopback, port, timeout.Token);
+    await peer.GetStream().ReadExactlyAsync(new byte[welcomeBytes], timeout.Token);
+    await peer.GetStream().WriteAsync(new byte[1024], timeout.Token);
+    await WaitUntil(() => guarded.Statistics.Received == 1024);
+    Check(guarded.ConnectionCount == 1, "Live listener permits a message at the byte limit");
+    await peer.GetStream().WriteAsync(new byte[1], timeout.Token);
+    await WaitUntil(() => guarded.ConnectionCount == 0);
+    Check(guarded.Security.Throttled == 1, "Oversized message closes a live session with content logging off");
+    using var retry = new TcpClient();
+    await retry.ConnectAsync(IPAddress.Loopback, port, timeout.Token);
+    await WaitUntil(() => guarded.Statistics.Rejected == 1);
+    Check(guarded.Statistics.Total == 1, "Temporary IP block rejects reconnects before greeting");
+    await manager.StopAsync();
+}
 await socket.WriteAsync(new byte[57]);
 await WaitUntil(() => server.Statistics.Received == 57);
 int priorStops = log.Count("(server shutdown)");

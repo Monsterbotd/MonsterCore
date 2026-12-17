@@ -12,8 +12,9 @@ public readonly record struct ServerStats(long Total, int Peak, long Rejected, l
 
 // One pool per listener run. Only the accept loop admits clients, and it exits before drain.
 internal sealed class ClientPool(ILogger logger, int limit, TimeSpan idle, SslServerAuthenticationOptions? tls = null,
-    AddressRules? rules = null, int failureLimit = 0, ListenerSecurity? security = null)
+    AddressRules? rules = null, int failureLimit = 0, ListenerSecurity? security = null, ConnectionLimits? limits = null)
 {
+    private readonly SourceLimits? _sources = limits == null ? null : new(limits, TimeProvider.System);
     private readonly ListenerSecurity _security = security ?? new();
     private readonly AdmissionRules _access = new(rules, failureLimit, TimeProvider.System);
     private static readonly byte[] Greeting = Encoding.UTF8.GetBytes($"MONSTERCORE/{typeof(ClientPool).Assembly.GetName().Version!.ToString(3)}\n");
@@ -53,7 +54,17 @@ internal sealed class ClientPool(ILogger logger, int limit, TimeSpan idle, SslSe
                 logger.LogWarning("[Security] Denied {Remote}: {Reason}", remote, denial);
                 return;
             }
-            if (_active.Count + _pending.Count >= limit)
+            bool full = _active.Count + _pending.Count >= limit;
+            if (_sources?.Reserve(address, full) is string refusal)
+            {
+                _rejected++;
+                stream.Dispose();
+                _security.Deny(true);
+                if (refusal != SourceLimits.Blocked)
+                    logger.LogWarning("[Security] Denied {Remote}: {Reason}", remote, refusal);
+                return;
+            }
+            if (full)
             {
                 _rejected++;
                 stream.Dispose();
@@ -124,7 +135,7 @@ internal sealed class ClientPool(ILogger logger, int limit, TimeSpan idle, SslSe
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-                timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                timeout.CancelAfter(TimeSpan.FromSeconds(limits?.HandshakeSeconds ?? 10));
                 var encrypted = new SslStream(stream);
                 stream = encrypted;
                 await encrypted.AuthenticateAsServerAsync(tls, timeout.Token).ConfigureAwait(false);
@@ -153,6 +164,7 @@ internal sealed class ClientPool(ILogger logger, int limit, TimeSpan idle, SslSe
                 lock (_gate)
                 {
                     _pending.Remove(session);
+                    _sources?.Release(address!);
                     if (!token.IsCancellationRequested)
                     {
                         _rejected++;
@@ -180,6 +192,7 @@ internal sealed class ClientPool(ILogger logger, int limit, TimeSpan idle, SslSe
             Interlocked.Add(ref _sent, Greeting.Length);
             logger.LogDebug("Sent {Bytes} B to {Id}", Greeting.Length, id);
             var messages = logger is IMessageLog sink ? new MessageReader(sink, id) : null;
+            var messageLimit = limits == null ? null : new MessageLimit(limits.MessageKiB * 1024);
             var buffer = new byte[16384];
             while (true)
             {
@@ -189,6 +202,19 @@ internal sealed class ClientPool(ILogger logger, int limit, TimeSpan idle, SslSe
                 if (read == 0) { messages?.Complete(); break; }
                 info.AddBytesReceived(read);
                 Interlocked.Add(ref _received, read);
+                if (_sources != null)
+                {
+                    bool oversized = messageLimit!.Exceeded(buffer.AsSpan(0, read));
+                    string? violation;
+                    lock (_gate) violation = _sources.Receive(address!, read, oversized);
+                    if (violation != null)
+                    {
+                        reason = violation;
+                        _security.Deny(true);
+                        logger.LogWarning("[Security] Disconnected {Remote}: {Reason}", info.RemoteEndPoint, reason);
+                        break;
+                    }
+                }
                 messages?.Read(buffer.AsSpan(0, read));
                 logger.LogTrace("Received {Bytes} B from {Id}", read, id);
             }
@@ -209,6 +235,7 @@ internal sealed class ClientPool(ILogger logger, int limit, TimeSpan idle, SslSe
             lock (_gate)
             {
                 _active.Remove(info.Id);
+                _sources?.Release(address!);
                 reason = session.Reason ?? reason;
             }
             session.Stop.Dispose();

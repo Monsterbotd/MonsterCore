@@ -58,7 +58,7 @@ public partial class MainWindow
         var throttled = profiles.Sum(p => p.Server.Security.Throttled);
         var blocked = profiles.Sum(p => p.Server.Security.Denied);
         SetCount(IpDenials, throttled + blocked, "StatusCaution");
-        IpDenials.ToolTip = $"{blocked} denied by address rules, {throttled} rate limited";
+        IpDenials.ToolTip = $"{blocked} denied by address rules, {throttled} protection limit events";
         ServiceProtection.Text = $"{protectedServers} mutual TLS   /   {openServers} plain TCP   /   {profiles.Length - protectedServers - openServers} stopped";
         AccessSummary.Text = $"{rows.Count} configured   /   {rows.Count(r => r.Client.Revoked)} revoked";
         var notices = new List<string>();

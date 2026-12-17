@@ -35,7 +35,12 @@ public partial class TcpNetworkEditor : UserControl
         GuideText.Text = "In Windows Defender Firewall with Advanced Security, review Inbound Rules for MonsterCore.exe. Limit access to the TCP port above, intended remote addresses and active network profile. Keep the firewall enabled. " +
             (external ? "Before considering router forwarding, verify trusted certificates and access rules on your LAN. For IPv4 NAT, reserve the selected adapter address and map only the required TCP port to it. Carrier-grade NAT may prevent incoming connections. No changes are made automatically."
                       : "For LAN use, restrict the rule to the local subnet on a private network. Leave router forwarding off.");
-        if (external) RequireTls.IsChecked = true;
+        if (external)
+        {
+            RequireTls.IsChecked = true;
+            Protect.IsChecked = true;
+        }
+        Protect.IsEnabled = !external;
         RequireTls.IsEnabled = !external;
         Local.IsEnabled = PairButton.IsEnabled = mode == HostingMode.Local;
         if (!Local.IsEnabled) Local.IsChecked = false;
@@ -147,7 +152,32 @@ public partial class TcpNetworkEditor : UserControl
         Reload(null, null);
         ServerHash.Text = settings.Security?.ServerSha256 ?? "";
         ClientHash.Text = string.Join(Environment.NewLine, settings.Security?.Clients() ?? []);
-        Idle.Text = settings.IdleSeconds.ToString();
+        Idle.Text = settings.EffectiveIdle.ToString();
+        Protect.IsChecked = settings.EffectiveLimits != null;
+        ShowLimits(settings.EffectiveLimits ?? new());
+    }
+
+    private void ResetLimits(object sender, RoutedEventArgs e) => ShowLimits(new());
+
+    private void ShowLimits(ConnectionLimits limits)
+    {
+        Attempts.Text = limits.AttemptsPerMinute.ToString();
+        PerIp.Text = limits.ClientsPerIp.ToString();
+        Rate.Text = limits.ReceiveKiBPerSecond.ToString();
+        Size.Text = limits.MessageKiB.ToString();
+        Cooldown.Text = limits.BlockSeconds.ToString();
+        Handshake.Text = limits.HandshakeSeconds.ToString();
+    }
+
+    private ConnectionLimits? ReadLimits()
+    {
+        if (Selected != HostingMode.Public && Protect.IsChecked != true) return null;
+        static int Number(TextBox field) => int.TryParse(field.Text, out int value)
+            ? value : throw new InvalidDataException("Use whole numbers for all protection limits.");
+        var limits = new ConnectionLimits(Number(Attempts), Number(PerIp), Number(Rate),
+            Number(Size), Number(Cooldown), Number(Handshake));
+        limits.Validate();
+        return limits;
     }
 
     public ServerSettings Apply(ServerSettings settings)
@@ -160,7 +190,7 @@ public partial class TcpNetworkEditor : UserControl
         int failures = 5;
         if (RequireTls.IsChecked == true && !int.TryParse(Failures.Text, out failures))
             throw new InvalidDataException("Enter a whole number of TLS failures per minute.");
-        return settings with { Hosting = Selected, Address = address, Port = port, MaxClients = limit, IdleSeconds = idle,
+        return settings with { Limits = ReadLimits(), Hosting = Selected, Address = address, Port = port, MaxClients = limit, IdleSeconds = idle,
             Access = Allow.Text.Trim().Length + Block.Text.Trim().Length == 0 ? null : new(Allow.Text.Trim(), Block.Text.Trim()),
             Security = RequireTls.IsChecked == true
                 ? new(ServerHash.Text.Trim().ToUpperInvariant(), ClientHash.Text.Trim().ToUpperInvariant(), failures, Local.IsChecked == true)

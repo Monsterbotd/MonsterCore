@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Connection protection limits simultaneous clients, attempts and incoming bandwidth per source IP. Oversized messages and rate violations trigger temporary blocks. Public mode requires protection and defaults to a five-minute idle timeout.
+- Configure TLS handshake timeouts and compare active protection settings with saved values before restarting.
+
 - New profiles default to loopback. Choose Local, LAN or Public in the service wizard and Network tab. Existing non-loopback profiles retain their binding under Legacy.
 - LAN enforces the selected private subnet alongside custom IP rules. Public requires a specific adapter and mutual TLS with Windows trust.
 - Refresh adapters, check outgoing IPv4 through ipify on demand and review firewall and router guidance.

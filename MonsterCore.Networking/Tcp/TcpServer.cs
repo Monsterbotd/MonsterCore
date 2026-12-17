@@ -61,18 +61,19 @@ public sealed class TcpServer(ILogger logger) : IAsyncDisposable
     public Task StartAsync(int port, int limit, int idleSeconds, CancellationToken cancellationToken = default) =>
         StartAsync(BindAddress, port, limit, idleSeconds, cancellationToken);
 
-    public Task StartAsync(IPAddress address, int port, int limit, int idleSeconds, CancellationToken cancellationToken = default, MutualTls? security = null, AddressRules? rules = null) =>
-        StartCoreAsync(address, port, limit, idleSeconds, false, cancellationToken, security, rules);
+    public Task StartAsync(IPAddress address, int port, int limit, int idleSeconds, CancellationToken cancellationToken = default, MutualTls? security = null, AddressRules? rules = null, ConnectionLimits? limits = null) =>
+        StartCoreAsync(address, port, limit, idleSeconds, false, cancellationToken, security, rules, limits);
 
-    public Task RestartAsync(IPAddress address, int port, int limit, int idleSeconds, MutualTls? security = null, AddressRules? rules = null) =>
-        StartCoreAsync(address, port, limit, idleSeconds, true, default, security, rules);
+    public Task RestartAsync(IPAddress address, int port, int limit, int idleSeconds, MutualTls? security = null, AddressRules? rules = null, ConnectionLimits? limits = null) =>
+        StartCoreAsync(address, port, limit, idleSeconds, true, default, security, rules, limits);
 
-    private async Task StartCoreAsync(IPAddress address, int port, int limit, int idleSeconds, bool restart, CancellationToken cancellationToken, MutualTls? security, AddressRules? rules)
+    private async Task StartCoreAsync(IPAddress address, int port, int limit, int idleSeconds, bool restart, CancellationToken cancellationToken, MutualTls? security, AddressRules? rules, ConnectionLimits? limits)
     {
         if (port is < 1 or > 65535) throw new ArgumentOutOfRangeException(nameof(port));
         if (limit is < 1 or > 10000) throw new ArgumentOutOfRangeException(nameof(limit));
         if (idleSeconds is < 0 or > 86400) throw new ArgumentOutOfRangeException(nameof(idleSeconds));
 
+        limits?.Validate();
         rules?.Validate();
         if (security?.LocalTest == true && !address.Equals(IPAddress.Loopback))
             throw new InvalidDataException("Local test certificates require 127.0.0.1.");
@@ -109,7 +110,7 @@ public sealed class TcpServer(ILogger logger) : IAsyncDisposable
                 catch { listener.Dispose(); throw; }
             }
 
-            var pool = BeginRun(limit, idleSeconds, tls, rules, security?.FailureLimit ?? 0);
+            var pool = BeginRun(limit, idleSeconds, tls, rules, security?.FailureLimit ?? 0, limits);
             _certificate = certificate;
             certificate = null;
             _listener = listener;
@@ -126,13 +127,13 @@ public sealed class TcpServer(ILogger logger) : IAsyncDisposable
     }
 
     internal ClientPool BeginRun(int limit, int idleSeconds, System.Net.Security.SslServerAuthenticationOptions? tls,
-        AddressRules? rules, int failureLimit)
+        AddressRules? rules, int failureLimit, ConnectionLimits? limits = null)
     {
         // The previous pool is fully drained. Roll it forward only on successful bind.
         lock (_totalsLock)
         {
             _previousRuns += TrafficTotals.From(Statistics);
-            _pool = new ClientPool(logger, limit, TimeSpan.FromSeconds(idleSeconds), tls, rules, failureLimit, Security);
+            _pool = new ClientPool(logger, limit, TimeSpan.FromSeconds(idleSeconds), tls, rules, failureLimit, Security, limits);
         }
         _pool.Connected += info => ClientConnected?.Invoke(this, info);
         _pool.Disconnected += info => ClientDisconnected?.Invoke(this, info);

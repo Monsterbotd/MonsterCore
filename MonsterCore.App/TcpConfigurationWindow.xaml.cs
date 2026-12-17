@@ -45,14 +45,17 @@ public partial class TcpConfigurationWindow : Window
 
     private static string Describe(string label, ServerSettings settings)
     {
-        var idle = settings.IdleSeconds == 0 ? "Off" : $"{settings.IdleSeconds} s";
+        var idle = settings.EffectiveIdle == 0 ? "Off" : $"{settings.EffectiveIdle} s";
         var mode = settings.Security == null ? "Plain TCP" : settings.Security.LocalTest ? "Local test TLS" : "Mutual TLS";
         var access = settings.Hosting == HostingMode.Lan
             ? settings.Access == null ? "Subnet" : "Subnet + rules"
             : settings.Access == null ? "Off" : "On";
         var clients = settings.Security?.Clients().Length.ToString() ?? "-";
         var failures = settings.Security?.FailureLimit.ToString() ?? "-";
-        return $"{label}\n{settings.HostingLabel}\n{settings.Address}\n{settings.Port}\n{settings.MaxClients}\n{idle}\n{mode}\n{access}\n{clients}\n{failures}";
+        var protection = settings.EffectiveLimits is { } caps
+            ? $"{caps.ClientsPerIp}\n{caps.AttemptsPerMinute}\n{caps.ReceiveKiBPerSecond}\n{caps.MessageKiB}\n{caps.BlockSeconds}" : "Off\n-\n-\n-\n-";
+        var handshake = settings.Security == null ? "-" : (settings.EffectiveLimits?.HandshakeSeconds ?? 10).ToString();
+        return $"{label}\n{settings.HostingLabel}\n{settings.Address}\n{settings.Port}\n{settings.MaxClients}\n{idle}\n{mode}\n{access}\n{clients}\n{failures}\n{protection}\n{handshake}";
     }
 
     private void Populate(ServerSettings settings)
@@ -96,6 +99,8 @@ public partial class TcpConfigurationWindow : Window
                 warnings.Add("The custom IP rules will be removed.");
             if (draft.Hosting == HostingMode.Public && _profile.Store.Current.Hosting != HostingMode.Public)
                 warnings.Add("Public mode accepts authorized TLS clients across networks. Review your firewall before starting.");
+            if (_profile.Store.Current.EffectiveLimits != null && draft.EffectiveLimits == null)
+                warnings.Add("Connection protection will be turned off.");
             var pins = (draft.Security?.Clients() ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (_profile.Identities.Any(c => !pins.Contains(c.Fingerprint)))
                 warnings.Add("Removing certificates disconnects matching sessions now and deletes their names, history and revocation status. Adding a removed fingerprint again grants access.");

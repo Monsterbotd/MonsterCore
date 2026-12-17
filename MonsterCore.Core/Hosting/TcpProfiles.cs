@@ -168,7 +168,7 @@ public sealed class TcpProfiles
     {
         Identities = source.Identities,
         Name = source.Name, Description = source.Description, AutoStart = source.AutoStart, Recovery = source.Recovery, Security = source.Security, Access = source.Access,
-        Hosting = source.Hosting, Address = source.Address, Port = source.Port, MaxClients = source.MaxClients, IdleSeconds = source.IdleSeconds
+        Limits = source.Limits, Hosting = source.Hosting, Address = source.Address, Port = source.Port, MaxClients = source.MaxClients, IdleSeconds = source.IdleSeconds
     };
 
     public void SavePreferences(ServerSettings preferences) =>
@@ -219,7 +219,7 @@ public sealed class TcpProfiles
     private static ServerSettings ResumeSettings(TcpProfile profile, ServerSettings session) =>
         profile.Store.Current with
         {
-            Hosting = session.Hosting, Address = session.Address, Port = session.Port,
+            Limits = session.Limits, Hosting = session.Hosting, Address = session.Address, Port = session.Port,
             MaxClients = session.MaxClients, IdleSeconds = session.IdleSeconds,
             Security = session.Security, Access = session.Access
         };

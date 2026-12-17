@@ -297,7 +297,7 @@ Plain TCP provides no authentication or encryption. Use loopback for local testi
    client fingerprint and the server name on its certificate. Leave the name
    empty to verify the IP. Connect and check for the encrypted greeting.
 
-Pending handshakes reserve a client slot for up to ten seconds. Only authenticated
+Pending handshakes reserve a client slot until authentication or timeout (default 10 seconds). Only authenticated
 clients enter the connected list. Failed handshakes count as rejections and
 receive no greeting. There is no fallback to plain TCP. Update fingerprints
 and restart the service when replacing certificates. Profiles store fingerprints
@@ -354,10 +354,38 @@ The app keeps invalid JSON beside the settings file with an .invalid- suffix
 and starts offline with defaults. If a file cannot be read, a warning appears.
 Keep exports private if they include machine paths or network addresses.
 
+## Connection protection
+
+Open **Services > Configure > Network > Connection protection**. Public mode
+always enforces limits, including for an older Public profile without saved limits.
+Other modes can opt in. Saving changes takes effect on the next start or restart.
+**Live vs saved** shows the current and upcoming values.
+
+| Setting | Default | Effect |
+| --- | ---: | --- |
+| Attempts per minute | 30 | Counts connection attempts over a rolling minute after IP and TLS failure checks. |
+| Clients per IP | 5 | Includes pending TLS handshakes. Excess connections are refused before the greeting. |
+| Receive rate | 1,024 KiB/s | Shared across sessions from one IP, with a one-second burst allowance. |
+| Message size | 64 KiB | Counts incoming bytes before each LF, including any CR, even across reads with logging off. |
+| Temporary block | 60 seconds | Applies to excess attempts, receive rate or message size. |
+| TLS timeout | 10 seconds | Ends a stalled handshake and releases its slot. |
+
+Protection uses the source IP visible to each service. Clients sharing a router
+or proxy may share a budget. The receive limit applies to incoming application
+data after TLS processing. It disconnects clients over budget. A stream without
+line feeds counts as one message. The separate 2,048-byte log display limit still applies.
+
+During a temporary block, new attempts are rejected and existing sessions from
+that address close on their next incoming data. Retrying during a block does
+not extend it. Earlier attempts still count until they age out of the one-minute
+window. The listener keeps at most 4,096 source records and refuses new sources
+when full until inactive entries expire. Restarting clears this temporary history.
+See **Logs > Security** for events and **Security** for totals.
+
 ## Limits and statistics
 
 Before starting, choose Max clients (1 to 10,000, default 100) and Idle timeout
-(0 to 86,400 seconds, default 0 disables it). Each read restarts the idle timer.
+(0 to 86,400 seconds). Zero uses 300 seconds in Public mode and disables the timeout otherwise. Each read restarts the idle timer.
 Connections over the limit are closed before the greeting. A TCP connect can
 therefore succeed briefly even when the application rejects the client.
 The grid and logs show the first eight hexadecimal digits of the internal GUID.

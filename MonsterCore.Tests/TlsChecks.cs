@@ -52,6 +52,17 @@ internal static class TlsChecks
 
         await IdentityChecks(log, greeting, check, policy, server, client, second);
         var options = policy.CreateOptions(server);
+        var slow = new ClientPool(log, 4, TimeSpan.Zero, options,
+            limits: new ConnectionLimits(ClientsPerIp: 1, HandshakeSeconds: 1));
+        slow.Admit(new Duplex(new Pipe(), new Pipe()), "waiting", System.Net.IPAddress.Loopback);
+        using var extra = new MemoryStream();
+        slow.Admit(extra, "second", System.Net.IPAddress.Loopback);
+        check(!extra.CanWrite && slow.Statistics.Rejected == 1, "Pending TLS consumes a per-IP slot");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (slow.Statistics.Rejected < 2) await Task.Delay(10, timeout.Token);
+        slow.Admit(new Duplex(new Pipe(), new Pipe()), "retry", System.Net.IPAddress.Loopback);
+        check(slow.Statistics.Rejected == 2, "Configured TLS timeout frees the pending IP slot");
+        await slow.DrainAsync().WaitAsync(timeout.Token);
         var restricted = new ClientPool(log, 1, TimeSpan.Zero, options, failureLimit: 1);
         var source = System.Net.IPAddress.Loopback;
         restricted.Admit(new MemoryStream("plain TCP"u8.ToArray()), "local", source);

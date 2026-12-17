@@ -25,6 +25,12 @@ public sealed record ServerSettings
         HostingMode.Lan => "LAN",
         _ => Address == "127.0.0.1" ? "Local" : "Legacy"
     };
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ConnectionLimits? Limits { get; init; }
+    [JsonIgnore]
+    public ConnectionLimits? EffectiveLimits => Limits ?? (Hosting == HostingMode.Public ? new ConnectionLimits() : null);
+    [JsonIgnore]
+    public int EffectiveIdle => Hosting == HostingMode.Public && IdleSeconds == 0 ? 300 : IdleSeconds;
     public int Port { get; init; } = 42000;
     public int MaxClients { get; init; } = 100;
     public int IdleSeconds { get; init; }
@@ -50,7 +56,7 @@ public sealed record ServerSettings
     public string LogFolder { get; init; } = Path.Combine(AppContext.BaseDirectory, "Logs");
 
     public bool HasSameNetwork(ServerSettings other) => Hosting == other.Hosting && Address == other.Address && Port == other.Port
-        && MaxClients == other.MaxClients && IdleSeconds == other.IdleSeconds && Security == other.Security && Access == other.Access;
+        && MaxClients == other.MaxClients && EffectiveIdle == other.EffectiveIdle && EffectiveLimits == other.EffectiveLimits && Security == other.Security && Access == other.Access;
 
     public void Validate()
     {
@@ -80,6 +86,7 @@ public sealed record ServerSettings
             throw new InvalidDataException("LAN hosting requires a private IPv4 adapter.");
         if (Hosting == HostingMode.Public && Security is not { LocalTest: false })
             throw new InvalidDataException("Public hosting requires mutual TLS with Windows trust.");
+        Limits?.Validate();
         Access?.Validate();
         Security?.Validate();
         if (Security?.LocalTest == true && Address != "127.0.0.1")

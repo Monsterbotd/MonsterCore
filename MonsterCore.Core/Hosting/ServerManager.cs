@@ -58,7 +58,7 @@ public sealed class ServerManager : IManagedService<ServerSettings>
         try
         {
             await _tcpServer.RestartAsync(IPAddress.Parse(settings.Address), settings.Port,
-                settings.MaxClients, settings.IdleSeconds, settings.Security, ListenerRules(settings)).ConfigureAwait(false);
+                settings.MaxClients, settings.EffectiveIdle, settings.Security, ListenerRules(settings), settings.EffectiveLimits).ConfigureAwait(false);
             ActiveSettings = settings;
         }
         finally { if (!IsRunning) ActiveSettings = null; }
@@ -114,7 +114,7 @@ public sealed class ServerManager : IManagedService<ServerSettings>
 
     private async Task StartCoreAsync(ServerSettings settings, CancellationToken token)
     {
-        await _tcpServer.StartAsync(IPAddress.Parse(settings.Address), settings.Port, settings.MaxClients, settings.IdleSeconds, token, settings.Security, ListenerRules(settings)).ConfigureAwait(false);
+        await _tcpServer.StartAsync(IPAddress.Parse(settings.Address), settings.Port, settings.MaxClients, settings.EffectiveIdle, token, settings.Security, ListenerRules(settings), settings.EffectiveLimits).ConfigureAwait(false);
         ActiveSettings = settings;
     }
 

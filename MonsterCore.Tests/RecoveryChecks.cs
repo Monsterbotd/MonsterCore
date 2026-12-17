@@ -136,16 +136,16 @@ internal static class RecoveryChecks
             // The listener fails asynchronously. Pending changes must wait for a manual restart.
             profiles.SaveService(profile, store.Current with
             {
-                MaxClients = 12, Access = new AddressRules("127.0.0.1", ""),
+                Limits = new ConnectionLimits(), MaxClients = 12, Access = new AddressRules("127.0.0.1", ""),
                 Security = new MutualTls(new string('A', 64), new string('B', 64))
             });
             await FailListener();
             failAccept = false;
             await Tick(4);
-            check(profile.Server.ActiveSettings is { MaxClients: 7, Security: null, Access: null }
-                && profile.PendingNetwork && profile.Store.Current.Security != null,
+            check(profile.Server.ActiveSettings is { MaxClients: 7, Security: null, Access: null, Limits: null }
+                && profile.PendingNetwork && profile.Store.Current.Limits != null && profile.Store.Current.Security != null,
                 "Recovery retains the complete session and leaves saved network changes pending");
-            profiles.SaveService(profile, store.Current with { Security = null, Access = null });
+            profiles.SaveService(profile, store.Current with { Security = null, Access = null, Limits = null });
             using var client = new TcpClient();
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             try

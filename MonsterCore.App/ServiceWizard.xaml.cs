@@ -80,12 +80,14 @@ public partial class ServiceWizard : Window
                     ReviewType.Text = type.DisplayName;
                     ReviewName.Text = settings.Name;
                     ReviewDescription.Text = settings.Description;
-                    var idle = settings.IdleSeconds == 0 ? "Off" : $"{settings.IdleSeconds} seconds";
+                    var idle = settings.EffectiveIdle == 0 ? "Off" : $"{settings.EffectiveIdle} seconds";
                     var startup = settings.AutoStart ? "When MonsterCore opens" : "Off";
                     Summary.Text = $"{settings.HostingLabel}  {settings.Address}:{settings.Port}\n{settings.MaxClients}\n{idle}\n{startup}";
                     Notice.Text = settings.Security != null ? "Mutual TLS required. Only authorized client certificates can connect."
                         : settings.Address == "127.0.0.1" ? "Only this PC can connect."
                         : "Other devices may be able to connect. Use this unencrypted TCP listener only on trusted networks.";
+                    if (settings.EffectiveLimits is { } limits)
+                        Notice.Text += $" Per IP: {limits.ClientsPerIp} clients, {limits.AttemptsPerMinute} attempts/min, {limits.ReceiveKiBPerSecond} KiB/s. Messages up to {limits.MessageKiB} KiB.";
                     if (settings.Access != null) Notice.Text += " IP restrictions apply.";
                     if (settings.Security is { } tls)
                         Notice.Text += $" {tls.Clients().Length} client certificate(s), {tls.FailureLimit} failures per IP per minute.";
