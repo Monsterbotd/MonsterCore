@@ -32,6 +32,25 @@ Hover over **Health** for details about failed starts, pending restarts, full
 listeners, settings and file logging. Choose **Manage servers** to select a
 server, then **Overview** to see its own counters and session controls.
 
+## Hosting dashboard
+
+Choose **Hosting** in the sidebar and select a service. The listener card uses
+the live address and TCP port while running. Stopped services show saved settings.
+A pending change appears separately until restart. Copying requires an active
+listener on an available, specific address.
+
+**Blocked IPs** counts active temporary blocks from connection protection.
+**Rejected** counts rejected connections since app launch, including failed TLS
+handshakes. The TLS card shows those failures separately. Open **Security logs**
+to review decisions for the selected service.
+
+**Check public IPv4** uses the same optional ipify lookup as Network configuration.
+The dashboard clears results after five minutes, when switching services or when
+leaving the page. For Public hosting, enter an external port only if your router
+maps a different port. **Copy public address** copies an unverified candidate.
+It never changes the listener, firewall or forwarding rules. A successful lookup
+cannot confirm inbound access. No external reachability probe runs.
+
 ## Network configuration
 
 Open **Services > Configure > Network** or add a TCP service. Restart a running

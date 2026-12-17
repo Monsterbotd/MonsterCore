@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Hosting shows the selected TCP listener, access warnings, active temporary blocks and security totals. Copy a running endpoint or check public IPv4 on demand and supply a separate external port.
+
 - Connection protection limits simultaneous clients, attempts and incoming bandwidth per source IP. Oversized messages and rate violations trigger temporary blocks. Public mode requires protection and defaults to a five-minute idle timeout.
 - Configure TLS handshake timeouts and compare active protection settings with saved values before restarting.
 

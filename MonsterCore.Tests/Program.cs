@@ -70,6 +70,28 @@ try
     var internet = lan with { Hosting = HostingMode.Public, Security = tls };
     Check(internet.EffectiveLimits == new ConnectionLimits() && internet with { IdleSeconds = 0 } is { EffectiveIdle: 300 }
         && lan.EffectiveLimits == null, "Public mode supplies required defaults and keeps LAN opt-in");
+    HostingSnapshot View(ServerSettings? active, string external = "", bool available = true,
+        string outgoing = "203.0.113.7", string? error = null, bool waiting = false) =>
+        HostingSnapshot.Create(internet, active, available, outgoing, external, true, error, waiting);
+    var live = View(internet with { Port = 42000 });
+    Check(live.LocalEndpoint == "192.168.2.14:42000" && live.PublicEndpoint == "203.0.113.7:42000"
+        && live.Notice.Contains("Restart") && live.Notice.Contains("unverified"), "Hosting uses live port and flags pending changes and unverified internet access");
+    var revokedView = HostingSnapshot.Create(internet with { Identities = [new ClientIdentity(new string('B', 64), Revoked: true)] },
+        internet, true, "203.0.113.7", "", false, null, false);
+    Check(revokedView.PublicEndpoint == null && revokedView.Notice.Contains("No client"), "No public copy when all client certificates are revoked");
+    Check(View(internet, "55555").PublicEndpoint == "203.0.113.7:55555" && internet.Port == 12345,
+        "Public copy port leaves listener settings unchanged");
+    Check(View(lan).PublicEndpoint == null && View(profile).PublicEndpoint == null &&
+        View(profile with { Address = "0.0.0.0" }).LocalEndpoint == null, "LAN, Local and wildcard bindings do not advertise a public endpoint");
+    foreach (var off in new[] { View(null), View(internet, available: false), View(internet, error: "Offline"),
+        View(internet, waiting: true) })
+        Check(off.PublicEndpoint == null && off.LocalEndpoint == null, "Unavailable listener disables copy: " + off.Access);
+    foreach (var portText in new[] { "-1", "0", "65536", "1:2", "abc" })
+        if (View(internet, portText).PublicEndpoint != null) throw new Exception("Invalid port offered for copying");
+    Check(true, "Hosting rejects invalid external ports");
+    foreach (var address in new[] { "127.0.0.1", "10.0.0.1", "100.64.0.1", "::1", "bad", "0.0.0.0", "1.2.3.4:22" })
+        if (View(internet, outgoing: address).PublicEndpoint != null) throw new Exception("Invalid address offered for copying");
+    Check(true, "Hosting rejects local and malformed lookup results");
     var protectedLan = lan with { Limits = new ConnectionLimits(12, 4, 512, 32, 15, 6) };
     Check(!protectedLan.HasSameNetwork(lan), "Changing protection needs a restart");
     foreach (var valid in new[] { protectedLan, lan, internet, profile with { Hosting = HostingMode.Local },
@@ -225,12 +247,13 @@ await using (var guarded = new TcpServer(new TestLog()))
     Check(guarded.ConnectionCount == 1, "Live listener permits a message at the byte limit");
     await peer.GetStream().WriteAsync(new byte[1], timeout.Token);
     await WaitUntil(() => guarded.ConnectionCount == 0);
-    Check(guarded.Security.Throttled == 1, "Oversized message closes a live session with content logging off");
+    Check(guarded.Security.Throttled == 1 && guarded.BlockedCount == 1, "Oversized message closes a live session with content logging off");
     using var retry = new TcpClient();
     await retry.ConnectAsync(IPAddress.Loopback, port, timeout.Token);
     await WaitUntil(() => guarded.Statistics.Rejected == 1);
     Check(guarded.Statistics.Total == 1, "Temporary IP block rejects reconnects before greeting");
     await manager.StopAsync();
+    Check(guarded.BlockedCount == 0, "Stopped services have no live blocks");
 }
 await socket.WriteAsync(new byte[57]);
 await WaitUntil(() => server.Statistics.Received == 57);

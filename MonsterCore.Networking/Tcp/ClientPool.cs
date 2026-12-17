@@ -27,6 +27,7 @@ internal sealed class ClientPool(ILogger logger, int limit, TimeSpan idle, SslSe
 
     internal event Action<ClientConnectionInfo>? Connected;
     internal event Action<ClientConnectionInfo>? Disconnected;
+    internal int BlockedCount { get { lock (_gate) return _sources?.BlockedCount ?? 0; } }
     internal int Count { get { lock (_gate) return _active.Count; } }
     internal ClientConnectionInfo[] Connections
     {

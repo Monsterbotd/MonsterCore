@@ -529,6 +529,8 @@ public partial class MainWindow : Window
         var selected = (RadioButton)sender;
         PageTitle.Text = selected.Content.ToString();
         UpdateDashboardLayout();
+        HostingPage.Visibility = selected == HostingNav ? Visibility.Visible : Visibility.Collapsed;
+        ResetHosting();
         ServicesPage.Visibility = selected == ServicesNav ? Visibility.Visible : Visibility.Collapsed;
         SecurityPage.Visibility = selected == SecurityNav ? Visibility.Visible : Visibility.Collapsed;
         ClientsPage.Visibility = selected == ClientsNav ? Visibility.Visible : Visibility.Collapsed;
@@ -714,6 +716,7 @@ public partial class MainWindow : Window
 
         if (ClientsPage.IsVisible) RefreshConnections();
         if (SecurityPage.IsVisible) RefreshSecurity();
+        if (HostingPage.IsVisible) RefreshHosting();
     }
 
     private void RefreshConnections()

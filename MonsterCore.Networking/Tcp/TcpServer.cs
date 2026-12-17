@@ -48,6 +48,7 @@ public sealed class TcpServer(ILogger logger) : IAsyncDisposable
     public bool IsRunning => _listener != null;
     public int Port { get; private set; }
     public DateTimeOffset? StartedAt { get; private set; }
+    public int BlockedCount => IsRunning ? _pool?.BlockedCount ?? 0 : 0;
     public int ConnectionCount => _pool?.Count ?? 0;
     public ServerStats Statistics => _pool?.Statistics ?? default;
     public IReadOnlyCollection<ClientConnectionInfo> Connections => _pool?.Connections ?? [];

@@ -24,9 +24,11 @@ internal static class AccessChecks
         check(guard.Reserve(ip, false) == null, "Releasing a client returns the per-IP slot");
         guard.Release(ip);
         check(guard.Reserve(ip, false) == "connection rate exceeded", "Rolling attempts include rejected excess clients");
+        check(guard.BlockedCount == 1, "Hosting counts active rate blocks");
         clock.Seconds = 59;
         check(guard.Reserve(ip, false) == SourceLimits.Blocked, "Repeated attempts during a block are denied");
         clock.Seconds = 60;
+        check(guard.BlockedCount == 0, "Hosting drops expired blocks even before another connection");
         check(guard.Reserve(ip, false) == null, "Temporary block expires without extending on retry");
         check(guard.Receive(ip, 1024, false) == null && guard.Receive(ip, 1, false) == "receive rate exceeded"
             && guard.Receive(other, 1024, false) == null, "Receive budget permits an exact burst and isolates peers");

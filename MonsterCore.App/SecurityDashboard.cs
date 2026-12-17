@@ -47,11 +47,6 @@ public partial class MainWindow
                 rows.Add(new(profile, profile.Store.Current.Name, client, counts.GetValueOrDefault(client.Fingerprint),
                     active != null && !activePins.Contains(client.Fingerprint)));
         }
-        void SetCount(TextBlock target, long count, string color)
-        {
-            target.Text = count.ToString();
-            target.Foreground = (Brush)FindResource(count == 0 ? "StatusNeutral" : color);
-        }
         SetCount(TlsSessions, tls, "StatusGood");
         SetCount(PlainSessions, plain, "StatusCaution");
         SetCount(TlsFailures, profiles.Sum(p => p.Server.Security.Failed), "StatusError");
@@ -142,9 +137,17 @@ public partial class MainWindow
         catch (Exception ex) { MessageBox.Show(this, ex.Message, "Client identity", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
-    private void OpenSecurityLogs(object sender, RoutedEventArgs e)
+    private void SetCount(TextBlock target, long count, string color)
     {
-        ServerFilter.SelectedValue = SecurityService.SelectedValue;
+        target.Text = count.ToString();
+        target.Foreground = (Brush)FindResource(count == 0 ? "StatusNeutral" : color);
+    }
+
+    private void OpenSecurityLogs(object sender, RoutedEventArgs e) => ShowSecurityLogs(SecurityService.SelectedValue);
+
+    private void ShowSecurityLogs(object filter)
+    {
+        ServerFilter.SelectedValue = filter;
         LevelFilter.SelectedIndex = 0;
         SearchBox.Clear();
         SecurityOnly.IsChecked = true;

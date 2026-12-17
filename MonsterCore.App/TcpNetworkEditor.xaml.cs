@@ -1,7 +1,4 @@
 using System.IO;
-using System.Net;
-using System.Net.Http;
-using System.Net.Sockets;
 using MonsterCore.Networking.Tcp;
 using System.Windows;
 using MonsterCore.Shared;
@@ -71,21 +68,11 @@ public partial class TcpNetworkEditor : UserControl
         AdapterHint.Visibility = AdapterHint.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private static readonly HttpClient IpClient = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
-        { Timeout = TimeSpan.FromSeconds(6), MaxResponseContentBufferSize = 128 };
-
     private async void LookupClick(object sender, RoutedEventArgs e)
     {
         Lookup.IsEnabled = false;
-        Result.Text = "Checking…";
-        try
-        {
-            var text = (await IpClient.GetStringAsync("https://api.ipify.org/")).Trim();
-            Result.Text = IPAddress.TryParse(text, out var ip) && ip.AddressFamily == AddressFamily.InterNetwork
-                && ip.ToString() == text ? text : "Invalid response";
-        }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
-        { Result.Text = "Lookup unavailable"; }
+        Result.Text = "Checking...";
+        try { Result.Text = await PublicAddress.LookupAsync() ?? "Lookup unavailable"; }
         finally { Lookup.IsEnabled = true; }
     }
 

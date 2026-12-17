@@ -82,6 +82,15 @@ internal sealed class SourceLimits(ConnectionLimits limits, TimeProvider clock)
         return null;
     }
 
+    public int BlockedCount
+    {
+        get
+        {
+            long now = clock.GetTimestamp();
+            return _sources.Values.Count(s => s.Block is long start && clock.GetElapsedTime(start, now) < _duration);
+        }
+    }
+
     public void Release(IPAddress ip) => _sources[ip].Clients--;
 
     // One second of burst capacity shared by all sessions from the same IP.

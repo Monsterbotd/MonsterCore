@@ -82,7 +82,7 @@
    <Setter Property="Cursor" Value="Hand"/>
    <Setter Property="Template">
     <Setter.Value><ControlTemplate TargetType="RadioButton">
-     <Border x:Name="Tile" Background="Transparent" CornerRadius="8" Padding="14,12">
+     <Border x:Name="Tile" Background="Transparent" CornerRadius="8" Padding="14,10">
       <StackPanel Orientation="Horizontal">
        <TextBlock Text="{TemplateBinding Tag}" FontFamily="Segoe Fluent Icons" FontSize="17" VerticalAlignment="Center" Margin="0,0,12,0"/>
        <ContentPresenter/>
@@ -110,12 +110,13 @@
      </StackPanel>
      <RadioButton x:Name="DashboardNav" Style="{StaticResource Nav}" Content="Dashboard" Tag="&#xE80F;" IsChecked="True" Checked="PageChanged"/>
      <RadioButton x:Name="OverviewNav" Style="{StaticResource Nav}" Content="Overview" Tag="&#xE9D5;" Checked="PageChanged" ToolTip="Selected server and session controls"/>
+     <RadioButton x:Name="HostingNav" Style="{StaticResource Nav}" Content="Hosting" Tag="&#xE774;" Checked="PageChanged" ToolTip="Network access and connection protection"/>
      <RadioButton x:Name="ServicesNav" Style="{StaticResource Nav}" Content="Services" Tag="&#xE8F1;" Checked="PageChanged"/>
      <RadioButton x:Name="PerformanceNav" Style="{StaticResource Nav}" Content="Performance" Tag="&#xE9D9;"  Checked="PageChanged"/>
      <RadioButton x:Name="ClientsNav" Style="{StaticResource Nav}" Content="Clients" Tag="&#xE716;"  Checked="PageChanged"/>
      <RadioButton x:Name="SecurityNav" Style="{StaticResource Nav}" Content="Security" Tag="&#xEA18;" Checked="PageChanged"/>
      <RadioButton x:Name="LogsNav" Style="{StaticResource Nav}" Content="Logs" Tag="&#xE9F9;"  Checked="PageChanged"/>
-     <Border Height="1" Background="#29364B" Margin="8,24"/>
+     <Border Height="1" Background="#29364B" Margin="8,14"/>
      <StackPanel x:Name="SelectedAddress">
       <TextBlock Text="Local IPv4" Style="{StaticResource Caption}" Margin="12,0"/>
       <TextBlock x:Name="LocalIpText" Margin="12,5,0,0" FontFamily="Consolas" FontSize="15"/>
@@ -304,6 +305,89 @@
       </DockPanel>
      </Border>
     </Grid>
+    <ScrollViewer x:Name="HostingPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel Margin="0,0,6,0">
+      <DockPanel Margin="0,0,0,12">
+       <Button DockPanel.Dock="Right" Content="Configure" Click="ConfigureService" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
+       <ComboBox DockPanel.Dock="Left" Width="212" DisplayMemberPath="Name" AutomationProperties.Name="Hosting service"
+        ItemsSource="{Binding ItemsSource, ElementName=ServiceList}" SelectedItem="{Binding SelectedItem, ElementName=ServiceList, Mode=TwoWay}"
+        IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
+       <TextBlock x:Name="HostScope" Style="{StaticResource Caption}" Margin="14,0,0,0"/>
+      </DockPanel>
+      <Border Style="{StaticResource Panel}" Margin="0,0,0,12">
+       <StackPanel>
+        <DockPanel>
+         <Border DockPanel.Dock="Right" Background="#212F46" CornerRadius="8" Padding="12,5">
+          <TextBlock x:Name="HostAccess" FontWeight="SemiBold"/>
+         </Border>
+         <TextBlock Text="TCP listener" Style="{StaticResource Heading}"/>
+        </DockPanel>
+        <DockPanel Margin="0,10,0,0">
+         <Button DockPanel.Dock="Right" x:Name="CopyLocal" Content="Copy address" Click="CopyHostAddress" AutomationProperties.Name="Copy listener address"/>
+         <TextBlock x:Name="HostEndpoint" FontSize="24" FontFamily="Consolas" Foreground="#65E4C7" VerticalAlignment="Center"/>
+        </DockPanel>
+        <TextBlock x:Name="HostAdapter" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+       </StackPanel>
+      </Border>
+      <UniformGrid Columns="4" Margin="-4,0,-4,12">
+       <Border Style="{StaticResource Panel}" Margin="4,0" Padding="13,10">
+        <StackPanel><TextBlock Style="{StaticResource Caption}" Text="Clients"/>
+         <TextBlock x:Name="HostClients" FontSize="23" FontWeight="SemiBold" Margin="0,3"/>
+         <TextBlock Text="Connected / limit" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+        </StackPanel>
+       </Border>
+       <Border Style="{StaticResource Panel}" Margin="4,0" Padding="13,10">
+        <StackPanel><TextBlock Style="{StaticResource Caption}" Text="Blocked IPs"/>
+         <TextBlock x:Name="HostBlocks" FontSize="23" FontWeight="SemiBold" Margin="0,3"/>
+         <TextBlock Text="Temporary, active now" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+        </StackPanel>
+       </Border>
+       <Border Style="{StaticResource Panel}" Margin="4,0" Padding="13,10">
+        <StackPanel><TextBlock Style="{StaticResource Caption}" Text="Rejected"/>
+         <TextBlock x:Name="HostRejected" FontSize="23" FontWeight="SemiBold" Margin="0,3"/>
+         <TextBlock Text="Since app launch" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+        </StackPanel>
+       </Border>
+       <Border Style="{StaticResource Panel}" Margin="4,0" Padding="13,10">
+        <StackPanel><TextBlock Style="{StaticResource Caption}" Text="TLS failures"/>
+         <TextBlock x:Name="HostFailures" FontSize="23" FontWeight="SemiBold" Margin="0,3"/>
+         <TextBlock Text="Since app launch" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+        </StackPanel>
+       </Border>
+      </UniformGrid>
+      <Border Style="{StaticResource Panel}" Margin="0,0,0,12">
+       <StackPanel>
+        <DockPanel>
+         <Button x:Name="HostLookup" Content="Check public IPv4" DockPanel.Dock="Right" Click="CheckHostAddress"/>
+         <TextBlock Text="Public IPv4" Style="{StaticResource Heading}" Margin="0,0,15,0" DockPanel.Dock="Left"/>
+         <TextBlock x:Name="HostPublicIp" FontFamily="Consolas" FontSize="17" VerticalAlignment="Center"/>
+        </DockPanel>
+        <TextBlock x:Name="HostLookupHint" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+        <StackPanel x:Name="HostMapping" Visibility="Collapsed">
+         <DockPanel Margin="0,12,0,4">
+          <Button x:Name="CopyPublic" DockPanel.Dock="Right" Content="Copy public address" Click="CopyHostAddress"/>
+          <TextBlock Text="External port" Style="{StaticResource Caption}" DockPanel.Dock="Left"/>
+          <TextBox x:Name="HostExternalPort" Width="78" MaxLength="5" DockPanel.Dock="Left" Margin="10,0,16,0"
+            AutomationProperties.Name="External TCP port" ToolTip="Leave blank to use the listener port" TextChanged="HostPortChanged"/>
+          <TextBlock x:Name="HostCandidate" FontFamily="Consolas" FontSize="16" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+         </DockPanel>
+         <TextBlock Text="Leave blank for the listener port. This field only changes the address you copy." Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+        </StackPanel>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Panel}">
+       <StackPanel>
+        <DockPanel>
+         <Button DockPanel.Dock="Right" Content="Security logs" Click="HostLogs"/>
+         <TextBlock Style="{StaticResource Heading}" Text="Connection protection"/>
+        </DockPanel>
+        <TextBlock x:Name="HostLimits" TextWrapping="Wrap" Margin="0,6,0,0" LineHeight="21"/>
+        <TextBlock x:Name="HostWarnings" TextWrapping="Wrap" Foreground="{StaticResource StatusCaution}" Margin="0,8,0,0" LineHeight="20"/>
+       </StackPanel>
+      </Border>
+      <TextBlock x:Name="HostCopyStatus" Margin="2,8,0,0" Foreground="{StaticResource StatusGood}" AutomationProperties.LiveSetting="Polite"/>
+     </StackPanel>
+    </ScrollViewer>
     <Grid x:Name="SecurityPage" Visibility="Collapsed">
      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
      <DockPanel Margin="0,0,0,12">
