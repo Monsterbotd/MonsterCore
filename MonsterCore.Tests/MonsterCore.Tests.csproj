@@ -4,6 +4,8 @@
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="..\Packaging\Run-Extended-Test.cmd" Link="Run-Extended-Test.cmd"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <ProjectReference Include="..\MonsterCore.Core\MonsterCore.Core.csproj" />
   </ItemGroup>
 </Project>

@@ -1,11 +1,12 @@
 using System.IO;
+using MonsterCore.Networking.Tcp;
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 
 namespace MonsterCore.Core.Hosting;
 
-public sealed record LogEntry(DateTimeOffset Time, LogLevel Level, string Category, string Message, string? ServerId)
+public sealed record LogEntry(DateTimeOffset Time, LogLevel Level, string Category, string Message, string? ServerId, bool LiveOnly = false)
 {
     public string Text => $"{Time:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level}] [{Category}] {Message}";
 }
@@ -21,6 +22,7 @@ public sealed class DiagnosticLog : ILoggerProvider
     private long _revision;
     public volatile bool DebugMode;
     private volatile ServerSettings _settings;
+    private volatile object? _capture;
     public string Folder => _settings.LogFolder;
     public string Status => _error ?? (_dropped > 0 ? $"File logging skipped {_dropped} entries." : _cleanupWarning ?? "");
     public long Revision => Interlocked.Read(ref _revision);
@@ -28,22 +30,43 @@ public sealed class DiagnosticLog : ILoggerProvider
     public DiagnosticLog(SettingsStore store)
     {
         _settings = store.Current;
-        DebugMode = _settings.DebugMode;
+        Configure(_settings);
         _writer = Task.Run(WriteFilesAsync);
     }
 
     public void Configure(ServerSettings settings)
     {
-        _settings = settings;
-        DebugMode = settings.DebugMode;
+        lock (_history)
+        {
+            if ((_capture != null) != settings.LogMessageContents ||
+                _settings.SaveMessageContents != settings.SaveMessageContents)
+            {
+                _capture = settings.LogMessageContents ? new object() : null;
+                if (_capture == null) ClearView(_history.Where(e => e.LiveOnly));
+            }
+            _settings = settings;
+            DebugMode = settings.DebugMode;
+        }
     }
 
     public ILogger CreateLogger(string categoryName) => new Logger(this, () => categoryName);
     public ILogger CreateServiceLogger(SettingsStore profile, string id) =>
         new Logger(this, () => $"TCP · {profile.Current.Name}", id);
 
-    private sealed class Logger(DiagnosticLog owner, Func<string> category, string? serverId = null) : ILogger
+    private sealed class Logger(DiagnosticLog owner, Func<string> category, string? serverId = null) : ILogger, IMessageLog
     {
+        public object? Capture => IsEnabled(LogLevel.Information) ? owner._capture : null;
+
+        public void Write(object capture, string client, string message)
+        {
+            lock (owner._history)
+            {
+                if (Capture != capture) return;
+                owner.Append(new(DateTimeOffset.Now, LogLevel.Information, category(),
+                    $"[Received] [{client}] {message}", serverId, LiveOnly: !owner._settings.SaveMessageContents));
+            }
+        }
+
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel level) => level != LogLevel.None &&
             (owner.DebugMode || level >= owner._settings.MinimumLevel);
@@ -63,7 +86,7 @@ public sealed class DiagnosticLog : ILoggerProvider
         {
             if (_history.Count == 1000) _history.Dequeue();
             _history.Enqueue(entry);
-            if (!_pending.Writer.TryWrite(entry)) Interlocked.Increment(ref _dropped);
+            if (!entry.LiveOnly && !_pending.Writer.TryWrite(entry)) Interlocked.Increment(ref _dropped);
             Interlocked.Increment(ref _revision);
         }
     }
@@ -100,7 +123,7 @@ public sealed class DiagnosticLog : ILoggerProvider
             $"{summary} Debug={DebugMode}",
             $"File logging: {(Status.Length == 0 ? "OK" : Status)}",
             "Recent events (may include IP addresses and local paths)"
-        }.Concat(visible.Select(e => e.Text)));
+        }.Concat(visible.Where(e => !e.LiveOnly).Select(e => e.Text)));
     }
 
     private async Task WriteFilesAsync()

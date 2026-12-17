@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Security;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using MonsterCore.Shared.Models;
@@ -9,10 +11,14 @@ namespace MonsterCore.Networking.Tcp;
 public readonly record struct ServerStats(long Total, int Peak, long Rejected, long Received, long Sent);
 
 // One pool per listener run. Only the accept loop admits clients, and it exits before drain.
-internal sealed class ClientPool(ILogger logger, int limit, TimeSpan idle)
+internal sealed class ClientPool(ILogger logger, int limit, TimeSpan idle, SslServerAuthenticationOptions? tls = null,
+    AddressRules? rules = null, int failureLimit = 0, ListenerSecurity? security = null)
 {
+    private readonly ListenerSecurity _security = security ?? new();
+    private readonly AdmissionRules _access = new(rules, failureLimit, TimeProvider.System);
     private static readonly byte[] Greeting = Encoding.UTF8.GetBytes($"MONSTERCORE/{typeof(ClientPool).Assembly.GetName().Version!.ToString(3)}\n");
     private readonly Dictionary<Guid, Session> _active = new();
+    private readonly HashSet<Session> _pending = new();
     private readonly HashSet<Task> _handlers = new();
     private readonly object _gate = new();
     private long _total, _rejected, _received, _sent;
@@ -33,13 +39,21 @@ internal sealed class ClientPool(ILogger logger, int limit, TimeSpan idle)
         }
     }
 
-    internal void Admit(Stream stream, string remote)
+    internal void Admit(Stream stream, string remote, IPAddress? address = null)
     {
         var info = new ClientConnectionInfo { Id = Guid.NewGuid(), RemoteEndPoint = remote, ConnectedAt = DateTimeOffset.Now };
         Session session;
         lock (_gate)
         {
-            if (_active.Count >= limit)
+            if (_access.Denial(address) is string denial)
+            {
+                _rejected++;
+                stream.Dispose();
+                _security.Deny(denial.StartsWith("TLS ", StringComparison.Ordinal));
+                logger.LogWarning("[Security] Denied {Remote}: {Reason}", remote, denial);
+                return;
+            }
+            if (_active.Count + _pending.Count >= limit)
             {
                 _rejected++;
                 stream.Dispose();
@@ -47,18 +61,35 @@ internal sealed class ClientPool(ILogger logger, int limit, TimeSpan idle)
                 return;
             }
             session = new Session(info);
-            _active.Add(info.Id, session);
-            _total++;
-            _peak = Math.Max(_peak, _active.Count);
+            if (tls == null) Activate(session);
+            else _pending.Add(session);
         }
 
-        var task = Task.Run(() => HandleAsync(session, stream));
+        var task = Task.Run(() => HandleAsync(session, stream, address));
         lock (_gate) _handlers.Add(task);
         _ = task.ContinueWith(done =>
         {
             if (done.IsFaulted) logger.LogError(done.Exception, "Client cleanup failed");
             lock (_gate) _handlers.Remove(done);
         }, TaskScheduler.Default);
+    }
+
+    // Called under _gate only after admission requirements are satisfied.
+    private void Activate(Session session)
+    {
+        _active.Add(session.Info.Id, session);
+        _total++;
+        _peak = Math.Max(_peak, _active.Count);
+    }
+
+    internal void DisconnectRevoked()
+    {
+        lock (_gate)
+        {
+            foreach (var session in _active.Values.ToArray())
+                if (session.Info.Fingerprint is string pin && _security.Revoked(pin))
+                    session.Cancel("certificate revoked");
+        }
     }
 
     internal bool Disconnect(Guid id)
@@ -76,35 +107,89 @@ internal sealed class ClientPool(ILogger logger, int limit, TimeSpan idle)
         Task[] pending;
         lock (_gate)
         {
-            foreach (var session in _active.Values.ToArray()) session.Cancel("server shutdown");
+            foreach (var session in _active.Values.Concat(_pending).ToArray()) session.Cancel("server shutdown");
             pending = _handlers.ToArray();
         }
         await Task.WhenAll(pending).ConfigureAwait(false);
     }
 
-    private async Task HandleAsync(Session session, Stream stream)
+    private async Task HandleAsync(Session session, Stream stream, IPAddress? address)
     {
         var info = session.Info;
         string id = info.Id.ToString("N")[..8];
         string reason = "peer closed";
         var token = session.Stop.Token;
+        if (tls != null)
+        {
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                var encrypted = new SslStream(stream);
+                stream = encrypted;
+                await encrypted.AuthenticateAsServerAsync(tls, timeout.Token).ConfigureAwait(false);
+                var cert = encrypted.RemoteCertificate as System.Security.Cryptography.X509Certificates.X509Certificate2
+                    ?? throw new System.Security.Authentication.AuthenticationException("Missing client certificate.");
+                var pin = cert.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256);
+                var protocol = encrypted.SslProtocol switch
+                {
+                    System.Security.Authentication.SslProtocols.Tls13 => "TLS 1.3",
+                    System.Security.Authentication.SslProtocols.Tls12 => "TLS 1.2",
+                    _ => encrypted.SslProtocol.ToString()
+                };
+                info.SetAuthenticated(pin, protocol, cert.NotAfter);
+                lock (_gate)
+                {
+                    timeout.Token.ThrowIfCancellationRequested();
+                    // Recheck after the handshake in case the operator revoked access mid-flight.
+                    if (_security.Revoked(pin))
+                        throw new System.Security.Authentication.AuthenticationException("Certificate revoked.");
+                    _pending.Remove(session);
+                    Activate(session);
+                }
+            }
+            catch (Exception ex)
+            {
+                lock (_gate)
+                {
+                    _pending.Remove(session);
+                    if (!token.IsCancellationRequested)
+                    {
+                        _rejected++;
+                        _security.Fail();
+                        if (address != null) _access.Failed(address);
+                    }
+                }
+                session.Stop.Dispose();
+                stream.Dispose();
+                if (!token.IsCancellationRequested)
+                    logger.LogWarning("[Security] TLS admission failed for {Remote} ({Error})", info.RemoteEndPoint, ex.GetType().Name);
+                return;
+            }
+        }
         try
         {
+            token.ThrowIfCancellationRequested();
+            if (info.Fingerprint is string fingerprint)
+                logger.LogInformation("[Security] Authenticated {Remote} via {Protocol}, client {Fingerprint}",
+                    info.RemoteEndPoint, info.Transport, fingerprint[..12]);
             logger.LogInformation("Client {Id} connected from {Remote}", id, info.RemoteEndPoint);
             Connected?.Invoke(info);
             await stream.WriteAsync(Greeting, token).ConfigureAwait(false);
             info.AddBytesSent(Greeting.Length);
             Interlocked.Add(ref _sent, Greeting.Length);
             logger.LogDebug("Sent {Bytes} B to {Id}", Greeting.Length, id);
+            var messages = logger is IMessageLog sink ? new MessageReader(sink, id) : null;
             var buffer = new byte[16384];
             while (true)
             {
                 if (idle > TimeSpan.Zero) session.Stop.CancelAfter(idle);
                 token.ThrowIfCancellationRequested();
                 int read = await stream.ReadAsync(buffer, token).ConfigureAwait(false);
-                if (read == 0) break;
+                if (read == 0) { messages?.Complete(); break; }
                 info.AddBytesReceived(read);
                 Interlocked.Add(ref _received, read);
+                messages?.Read(buffer.AsSpan(0, read));
                 logger.LogTrace("Received {Bytes} B from {Id}", read, id);
             }
         }

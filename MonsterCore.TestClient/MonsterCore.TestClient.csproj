@@ -5,6 +5,7 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../MonsterCore.Shared/MonsterCore.Shared.csproj" />
     <Resource Include="../Assets/MonsterCore.ico" Link="MonsterCore.ico" />
     <Page Include="../MonsterCore.App/Controls.xaml" Link="Controls.xaml"/>
   </ItemGroup>

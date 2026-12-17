@@ -11,5 +11,38 @@
    <StackPanel><TextBlock Text="Idle timeout (seconds)"/><TextBox x:Name="Idle" AutomationProperties.Name="Idle timeout in seconds"/></StackPanel>
   </UniformGrid>
   <TextBlock Text="Set idle timeout to 0 to keep idle connections open." Foreground="#ADC0D7" Margin="0,12"/>
+  <Separator Margin="0,4,0,14" Background="#34465F"/>
+  <TextBlock Text="IP access" FontSize="17" FontWeight="SemiBold"/>
+  <TextBlock Foreground="#ADC0D7" TextWrapping="Wrap" Margin="0,4,0,8" Text="Use IPv4 addresses or networks such as 192.168.1.0/24, separated by commas. Blocked entries always win."/>
+  <TextBlock Text="Allow only (empty allows all)"/>
+  <TextBox x:Name="Allow" AutomationProperties.Name="Allowed IPv4 addresses" MaxLength="4096"/>
+  <TextBlock Text="Block" Margin="0,8,0,0"/>
+  <TextBox x:Name="Block" AutomationProperties.Name="Blocked IPv4 addresses" MaxLength="4096"/>
+  <Separator Margin="0,18,0,14" Background="#34465F"/>
+  <CheckBox x:Name="RequireTls" Content="Require mutual TLS" Margin="0,0,0,8"/>
+  <TextBlock Foreground="#F6C77A" TextWrapping="Wrap" Text="With TLS off, allowed connections are unencrypted and clients do not authenticate."/>
+  <StackPanel IsEnabled="{Binding IsChecked, ElementName=RequireTls}" Margin="0,12,0,0">
+   <WrapPanel>
+    <Button Content="Create local test pair" Click="CreatePair" Padding="9,6"/>
+    <Button Content="Refresh certificates" Click="Reload" Padding="9,6"/>
+   </WrapPanel>
+   <CheckBox x:Name="Local" Content="Local test trust (127.0.0.1 only)" Margin="0,12,0,4"/>
+   <TextBlock Text="Use local test trust only with self-signed certificates on this PC. Leave it off for Windows trust and revocation checks." TextWrapping="Wrap" Foreground="#ADC0D7"/>
+   <TextBlock Text="Server certificate" Margin="0,12,0,4"/>
+   <ComboBox x:Name="Servers" AutomationProperties.Name="Personal server certificates" SelectionChanged="ChooseServer"/>
+   <TextBox x:Name="ServerHash" AutomationProperties.Name="Server certificate SHA-256" Margin="0,4,0,0"/>
+   <TextBlock Text="Authorized clients" Margin="0,12,0,4"/>
+   <DockPanel>
+    <Button Content="Add" Click="AddClient" DockPanel.Dock="Right" Margin="6,0,0,0" Padding="10,4"/>
+    <ComboBox x:Name="Clients" AutomationProperties.Name="Personal client certificates"/>
+   </DockPanel>
+   <TextBox x:Name="ClientHash" AutomationProperties.Name="Allowed client fingerprints" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Height="86" Margin="0,5,0,0" FontFamily="Consolas" FontSize="12"/>
+   <TextBlock Text="One SHA-256 fingerprint per line (64 hex digits). Use Security to revoke access without removing the identity." TextWrapping="Wrap" Foreground="#ADC0D7" Margin="0,6,0,10"/>
+   <DockPanel LastChildFill="False">
+    <TextBox x:Name="Failures" Width="58" AutomationProperties.Name="Failed TLS attempts per IP per minute"/>
+    <TextBlock Text="failed handshakes per IP in 60 seconds (1-100)" VerticalAlignment="Center" Margin="8,0,0,0"/>
+   </DockPanel>
+   <TextBlock x:Name="Feedback" Foreground="#F6C77A" TextWrapping="Wrap" Margin="0,8,0,0"/>
+  </StackPanel>
  </StackPanel>
 </UserControl>

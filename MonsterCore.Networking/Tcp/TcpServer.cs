@@ -1,3 +1,4 @@
+using System.Security.Cryptography.X509Certificates;
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Logging;
@@ -19,6 +20,7 @@ public sealed class TcpServer(ILogger logger) : IAsyncDisposable
 {
     public IPAddress BindAddress { get; internal init; } = IPAddress.Any;
     private readonly SemaphoreSlim _lifetime = new(1, 1);
+    private X509Certificate2? _certificate;
     private TcpListener? _listener;
     private CancellationTokenSource? _stop;
     private Task<Exception?>? _acceptLoop;
@@ -26,6 +28,15 @@ public sealed class TcpServer(ILogger logger) : IAsyncDisposable
         static (listener, token) => listener.AcceptTcpClientAsync(token);
     public Exception? ListenerFailure => _acceptLoop is { IsCompletedSuccessfully: true } loop ? loop.Result : null;
     private ClientPool? _pool;
+    public ListenerSecurity Security { get; } = new();
+
+    public void SetRevoked(IEnumerable<string> fingerprints)
+    {
+        Security.SetRevoked(fingerprints);
+        ClientPool? pool;
+        lock (_totalsLock) pool = _pool;
+        pool?.DisconnectRevoked();
+    }
     private readonly object _totalsLock = new();
     private TrafficTotals _previousRuns;
 
@@ -50,23 +61,29 @@ public sealed class TcpServer(ILogger logger) : IAsyncDisposable
     public Task StartAsync(int port, int limit, int idleSeconds, CancellationToken cancellationToken = default) =>
         StartAsync(BindAddress, port, limit, idleSeconds, cancellationToken);
 
-    public Task StartAsync(IPAddress address, int port, int limit, int idleSeconds, CancellationToken cancellationToken = default) =>
-        StartCoreAsync(address, port, limit, idleSeconds, false, cancellationToken);
+    public Task StartAsync(IPAddress address, int port, int limit, int idleSeconds, CancellationToken cancellationToken = default, MutualTls? security = null, AddressRules? rules = null) =>
+        StartCoreAsync(address, port, limit, idleSeconds, false, cancellationToken, security, rules);
 
-    public Task RestartAsync(IPAddress address, int port, int limit, int idleSeconds) =>
-        StartCoreAsync(address, port, limit, idleSeconds, true, default);
+    public Task RestartAsync(IPAddress address, int port, int limit, int idleSeconds, MutualTls? security = null, AddressRules? rules = null) =>
+        StartCoreAsync(address, port, limit, idleSeconds, true, default, security, rules);
 
-    private async Task StartCoreAsync(IPAddress address, int port, int limit, int idleSeconds, bool restart, CancellationToken cancellationToken)
+    private async Task StartCoreAsync(IPAddress address, int port, int limit, int idleSeconds, bool restart, CancellationToken cancellationToken, MutualTls? security, AddressRules? rules)
     {
         if (port is < 1 or > 65535) throw new ArgumentOutOfRangeException(nameof(port));
         if (limit is < 1 or > 10000) throw new ArgumentOutOfRangeException(nameof(limit));
         if (idleSeconds is < 0 or > 86400) throw new ArgumentOutOfRangeException(nameof(idleSeconds));
 
+        rules?.Validate();
+        if (security?.LocalTest == true && !address.Equals(IPAddress.Loopback))
+            throw new InvalidDataException("Local test certificates require 127.0.0.1.");
+        X509Certificate2? certificate = null;
         await _lifetime.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (restart != IsRunning)
                 throw new InvalidOperationException(restart ? "Server is stopped." : "Server already running.");
+            certificate = security?.OpenServerCertificate();
+            var tls = certificate == null ? null : security!.CreateOptions(certificate, Security);
             // A different port can be held before draining the old clients. Keep that
             // exact listener, avoiding a race between a port check and a second bind.
             bool samePort = restart && port == Port;
@@ -92,22 +109,34 @@ public sealed class TcpServer(ILogger logger) : IAsyncDisposable
                 catch { listener.Dispose(); throw; }
             }
 
-            // The previous pool is fully drained. Roll it forward only on successful bind.
-            lock (_totalsLock)
-            {
-                _previousRuns += TrafficTotals.From(Statistics);
-                _pool = new ClientPool(logger, limit, TimeSpan.FromSeconds(idleSeconds));
-            }
-            _pool.Connected += info => ClientConnected?.Invoke(this, info);
-            _pool.Disconnected += info => ClientDisconnected?.Invoke(this, info);
+            var pool = BeginRun(limit, idleSeconds, tls, rules, security?.FailureLimit ?? 0);
+            _certificate = certificate;
+            certificate = null;
             _listener = listener;
             _stop = new();
             Port = port;
             StartedAt = DateTimeOffset.Now;
             logger.LogInformation("TCP server started on {Address}:{Port}. Limit {Limit}, idle timeout {Seconds}s (0 = off)", address, port, limit, idleSeconds);
-            _acceptLoop = AcceptLoopAsync(listener, _pool, _stop.Token);
+            logger.LogInformation("[Security] Transport: {Mode}. IP rules: {Rules}",
+                security == null ? "Plain TCP" : security.LocalTest ? "Local test TLS" : "Mutual TLS",
+                rules == null ? "off" : "on");
+            _acceptLoop = AcceptLoopAsync(listener, pool, _stop.Token);
         }
-        finally { _lifetime.Release(); }
+        finally { certificate?.Dispose(); _lifetime.Release(); }
+    }
+
+    internal ClientPool BeginRun(int limit, int idleSeconds, System.Net.Security.SslServerAuthenticationOptions? tls,
+        AddressRules? rules, int failureLimit)
+    {
+        // The previous pool is fully drained. Roll it forward only on successful bind.
+        lock (_totalsLock)
+        {
+            _previousRuns += TrafficTotals.From(Statistics);
+            _pool = new ClientPool(logger, limit, TimeSpan.FromSeconds(idleSeconds), tls, rules, failureLimit, Security);
+        }
+        _pool.Connected += info => ClientConnected?.Invoke(this, info);
+        _pool.Disconnected += info => ClientDisconnected?.Invoke(this, info);
+        return _pool;
     }
 
     public async Task StopAsync()
@@ -129,6 +158,8 @@ public sealed class TcpServer(ILogger logger) : IAsyncDisposable
             try { await _pool!.DrainAsync().ConfigureAwait(false); }
             finally
             {
+                _certificate?.Dispose();
+                _certificate = null;
                 _stop.Dispose();
                 _stop = null;
                 _listener = null;
@@ -152,9 +183,9 @@ public sealed class TcpServer(ILogger logger) : IAsyncDisposable
                 client = await AcceptClient(listener, token).ConfigureAwait(false);
                 failures = 0;
                 token.ThrowIfCancellationRequested();
-                var remote = client.Client.RemoteEndPoint?.ToString() ?? "Unknown";
+                var endpoint = client.Client.RemoteEndPoint as IPEndPoint;
                 // The NetworkStream returned by TcpClient owns the socket.
-                pool.Admit(client.GetStream(), remote);
+                pool.Admit(client.GetStream(), endpoint?.ToString() ?? "Unknown", endpoint?.Address);
                 client = null;
             }
             catch (Exception) when (token.IsCancellationRequested) { break; }

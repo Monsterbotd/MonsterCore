@@ -133,15 +133,32 @@ internal static class RecoveryChecks
             check(recovery.Exhausted && !profile.Server.IsRunning, "Rapid listener failures cannot restart indefinitely");
 
             await profiles.StartAsync(profile, store.Current with { MaxClients = 7 });
+            // The listener fails asynchronously. Pending changes must wait for a manual restart.
+            profiles.SaveService(profile, store.Current with
+            {
+                MaxClients = 12, Access = new AddressRules("127.0.0.1", ""),
+                Security = new MutualTls(new string('A', 64), new string('B', 64))
+            });
             await FailListener();
             failAccept = false;
             await Tick(4);
+            check(profile.Server.ActiveSettings is { MaxClients: 7, Security: null, Access: null }
+                && profile.PendingNetwork && profile.Store.Current.Security != null,
+                "Recovery retains the complete session and leaves saved network changes pending");
+            profiles.SaveService(profile, store.Current with { Security = null, Access = null });
             using var client = new TcpClient();
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            await client.ConnectAsync(IPAddress.Loopback, store.Current.Port, deadline.Token);
-            using var reader = new StreamReader(client.GetStream());
-            check((await reader.ReadLineAsync(deadline.Token))?.StartsWith("MONSTERCORE/") == true &&
-                profile.Server.ActiveSettings?.MaxClients == 7, "Recovered TCP listener accepts connections with prior session settings");
+            try
+            {
+                await client.ConnectAsync(IPAddress.Loopback, store.Current.Port, deadline.Token);
+                using var reader = new StreamReader(client.GetStream());
+                check((await reader.ReadLineAsync(deadline.Token))?.StartsWith("MONSTERCORE/") == true &&
+                    profile.Server.ActiveSettings?.MaxClients == 7, "Recovered TCP listener accepts connections with prior session settings");
+            }
+            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AccessDenied)
+            {
+                Console.WriteLine("SKIP  Windows denied the recovered listener connection.");
+            }
             await profiles.StopAsync(profile);
             await Tick(30);
             check(!profile.Server.IsRunning && !recovery.Waiting, "Intentional shutdown stays offline");

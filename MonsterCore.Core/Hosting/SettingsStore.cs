@@ -1,3 +1,4 @@
+using MonsterCore.Networking.Tcp;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
@@ -16,22 +17,51 @@ public sealed record ServerSettings
     public int Port { get; init; } = 42000;
     public int MaxClients { get; init; } = 100;
     public int IdleSeconds { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MutualTls? Security { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AddressRules? Access { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ClientIdentity[]? Identities { get; init; }
     public bool AutoStart { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RecoveryPolicy? Recovery { get; init; }
     public bool StartMinimized { get; init; }
     public bool MinimizeToTray { get; init; }
     public bool ConfirmExit { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LogMessageContents { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SaveMessageContents { get; init; }
     public bool DebugMode { get; init; }
     public LogLevel MinimumLevel { get; init; } = LogLevel.Information;
     public int RetentionDays { get; init; } = 14;
     public string LogFolder { get; init; } = Path.Combine(AppContext.BaseDirectory, "Logs");
 
     public bool HasSameNetwork(ServerSettings other) => Address == other.Address && Port == other.Port
-        && MaxClients == other.MaxClients && IdleSeconds == other.IdleSeconds;
+        && MaxClients == other.MaxClients && IdleSeconds == other.IdleSeconds && Security == other.Security && Access == other.Access;
 
     public void Validate()
     {
+        if (SaveMessageContents && !LogMessageContents)
+            throw new InvalidDataException("Enable Log Message Contents before saving messages to files.");
+        if (Identities != null)
+        {
+            var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (Identities.Length > 64) throw new InvalidDataException("Too many certificate identities.");
+            foreach (var identity in Identities)
+            {
+                if (identity?.Fingerprint is not { Length: 64 } pin || !pin.All(char.IsAsciiHexDigit) || !known.Add(pin))
+                    throw new InvalidDataException("Invalid or duplicate client fingerprint.");
+                if (identity.Name == null || identity.Name.Length > 48 || identity.Name.Any(c =>
+                    char.IsControl(c) || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format))
+                    throw new InvalidDataException("Use a single line of up to 48 characters for a client name.");
+            }
+        }
+        Access?.Validate();
+        Security?.Validate();
+        if (Security?.LocalTest == true && Address != "127.0.0.1")
+            throw new InvalidDataException("Local test certificates require This PC only (127.0.0.1).");
         if (Recovery is { Attempts: < 1 or > 10 }) throw new InvalidDataException("Recovery attempts must be 1 to 10.");
         if (Recovery is { DelaySeconds: < 1 or > 3600 }) throw new InvalidDataException("Recovery delay must be 1 to 3,600 seconds.");
         if (string.IsNullOrWhiteSpace(Name) || Name.Length > 64 || Name.Any(char.IsControl))
@@ -62,14 +92,53 @@ public sealed class SettingsStore(string filePath, ServerSettings? initial = nul
         Converters = { new JsonStringEnumConverter<LogLevel>(allowIntegerValues: false) }
     };
 
+    // The same cross-process lock covers the version check and the atomic file replacement.
+    private byte[]? _revision;
+    private static void WithLock(string path, Action action)
+    {
+        var key = System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant());
+        var suffix = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(key));
+        using var mutex = new Mutex(false, @"Global\MonsterCore-Profile-" + suffix);
+        try
+        {
+            if (!mutex.WaitOne(TimeSpan.FromSeconds(2))) throw new IOException("Profile is busy. Try again.");
+        }
+        catch (AbandonedMutexException) { /* The prior owner exited. Verify the revision below. */ }
+        try { action(); }
+        finally { mutex.ReleaseMutex(); }
+    }
+
+    private void CheckRevision()
+    {
+        if (File.Exists(FilePath))
+        {
+            using var input = File.OpenRead(FilePath);
+            if (_revision != null && System.Security.Cryptography.SHA256.HashData(input).AsSpan().SequenceEqual(_revision))
+                return;
+        }
+        else if (_revision == null) return;
+        throw new IOException("This profile changed outside this window. Reopen MonsterCore to load the latest settings before editing.");
+    }
+
     public string FilePath { get; } = filePath;
     public ServerSettings Current { get; private set; } = initial ?? new();
     public string? Warning { get; private set; }
 
-    public static ServerSettings Read(string path)
+    public static ServerSettings Read(string path) => Read(path, out _);
+
+    internal static SettingsStore OpenExisting(string path)
+    {
+        var store = new SettingsStore(path);
+        store.Current = Read(path, out store._revision);
+        return store;
+    }
+
+    private static ServerSettings Read(string path, out byte[] revision)
     {
         using var input = File.OpenRead(path);
         if (input.Length > 65536) throw new InvalidDataException("Settings file exceeds 64 KB.");
+        revision = System.Security.Cryptography.SHA256.HashData(input);
+        input.Position = 0;
         var settings = JsonSerializer.Deserialize<ServerSettings>(input, Options)
             ?? throw new InvalidDataException("Settings file is empty.");
         settings.Validate();
@@ -103,13 +172,16 @@ public sealed class SettingsStore(string filePath, ServerSettings? initial = nul
         }
     }
 
-    public void Load()
+    public void Load() => WithLock(FilePath, LoadLocked);
+
+    private void LoadLocked()
     {
+        _revision = null;
         Warning = null;
         Current = new();
         try
         {
-            if (File.Exists(FilePath)) Current = Read(FilePath);
+            if (File.Exists(FilePath)) Current = Read(FilePath, out _revision);
         }
         catch (Exception ex) when (ex is InvalidDataException or JsonException)
         {
@@ -117,6 +189,7 @@ public sealed class SettingsStore(string filePath, ServerSettings? initial = nul
             try
             {
                 File.Move(FilePath, backup);
+                _revision = null;
                 Warning = $"Using defaults. Invalid settings preserved at {backup}. {ex.Message}";
                 Save(new());
             }
@@ -131,21 +204,35 @@ public sealed class SettingsStore(string filePath, ServerSettings? initial = nul
         }
     }
 
-    public void Save(ServerSettings settings)
+    public void Save(ServerSettings settings) => WithLock(FilePath, () =>
     {
-        Write(FilePath, settings);
+        CheckRevision();
+        _revision = WriteLocked(FilePath, settings);
         Current = settings;
-    }
+    });
 
-    public static void Write(string path, ServerSettings settings)
+    internal void Delete() => WithLock(FilePath, () =>
+    {
+        CheckRevision();
+        File.Delete(FilePath);
+    });
+
+    public static void Write(string path, ServerSettings settings) =>
+        WithLock(path, () => WriteLocked(path, settings));
+
+    private static byte[] WriteLocked(string path, ServerSettings settings)
     {
         settings.Validate();
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var temp = path + $".{Guid.NewGuid():N}.tmp";
         try
         {
-            File.WriteAllText(temp, JsonSerializer.Serialize(settings, Options));
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(settings, Options);
+            if (bytes.Length > 65536)
+                throw new InvalidDataException("Settings exceed the 64 KB profile limit.");
+            File.WriteAllBytes(temp, bytes);
             File.Move(temp, path, overwrite: true);
+            return System.Security.Cryptography.SHA256.HashData(bytes);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }

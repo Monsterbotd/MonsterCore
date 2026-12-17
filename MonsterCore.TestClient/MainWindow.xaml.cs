@@ -1,4 +1,5 @@
 using System.Net;
+using MonsterCore.Shared;
 using System.Windows;
 
 namespace MonsterCore.TestClient;
@@ -12,7 +13,52 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        RefreshCertificates(null, null);
         Log("Ready. Start the server first, then connect.");
+    }
+
+    private sealed record Choice(string Label, string? Client = null, string? Server = null)
+    {
+        public override string ToString() => Label;
+    }
+
+    private void RefreshCertificates(object? sender, RoutedEventArgs? e)
+    {
+        var choices = new List<Choice> { new("Manual fingerprint / Windows trust") };
+        try
+        {
+            var servers = PersonalCertificate.List(true);
+            foreach (var client in PersonalCertificate.List(false))
+            {
+                const string prefix = "MonsterCore local client ";
+                if (client.Name.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    var id = client.Name[prefix.Length..];
+                    var server = servers.FirstOrDefault(s => s.Name == $"MonsterCore local server {id}");
+                    if (server != null)
+                        choices.Add(new($"Local pair {id}  |  server {server.Fingerprint[..12]}  |  client {client.Fingerprint[..12]}",
+                            client.Fingerprint, server.Fingerprint));
+                }
+                else choices.Add(new(client.Label, client.Fingerprint));
+            }
+        }
+        catch (Exception ex) { Log(ex.Message); }
+        CertificatePicker.ItemsSource = choices;
+        CertificatePicker.SelectedIndex = 0;
+    }
+
+    private void SelectCertificate(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (CertificatePicker.SelectedItem is not Choice choice) return;
+        ClientHash.IsReadOnly = choice.Client != null;
+        if (choice.Client == null) { ClientHash.Clear(); return; }
+        ClientHash.Text = choice.Client;
+        RequireTls.IsChecked = true;
+        if (choice.Server != null)
+        {
+            Address.Text = "127.0.0.1";
+            Host.Text = "localhost";
+        }
     }
 
     private void Log(string message)
@@ -47,7 +93,15 @@ public partial class MainWindow : Window
         _session.Activity += Log;
         _connecting = true;
         Log($"Connecting to {address}:{port} with {count} client(s)");
-        try { await _session.ConnectAsync(address, port, count); }
+        try
+        {
+            using var certificate = RequireTls.IsChecked == true
+                ? MonsterCore.Shared.PersonalCertificate.Open(ClientHash.Text.Trim()) : null;
+            var target = string.IsNullOrWhiteSpace(Host.Text) ? address.ToString() : Host.Text.Trim();
+            var localServer = (CertificatePicker.SelectedItem as Choice)?.Server;
+            if (localServer != null && certificate == null) throw new InvalidOperationException("Local pairs require mutual TLS.");
+            await _session.ConnectAsync(address, port, count, certificate, target, localServer);
+        }
         catch (Exception ex) { Log(ex.Message); }
         finally { _connecting = false; Refresh(); }
     }

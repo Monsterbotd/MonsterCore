@@ -49,7 +49,7 @@ public partial class MainWindow : Window
         VersionText.Text = $"MonsterCore    v{version?.Split('+')[0]}";
         LevelFilter.ItemsSource = new[] { "All levels", "Trace", "Debug", "Information", "Warning", "Error", "Critical" };
         LevelFilter.SelectedIndex = 0;
-        foreach (var profile in profiles.All) _rows.Add(new ServiceRow(profile));
+        foreach (var profile in profiles.All) _rows.Add(new ServiceRow(profile, this));
         ServiceList.ItemsSource = _rows;
         ServiceList.SelectedIndex = 0;
         UpdateServerFilter();
@@ -82,6 +82,11 @@ public partial class MainWindow : Window
                 SetBusy(true);
             }
             await check;
+            if (Environment.TickCount64 >= _nextHistorySave)
+            {
+                _nextHistorySave = Environment.TickCount64 + 15000;
+                foreach (var profile in _profiles.All) profile.FlushConnections();
+            }
             if (waiting && _serverManager.ActiveSettings is { } restored)
             {
                 SyncNetworkFields(restored);
@@ -160,6 +165,7 @@ public partial class MainWindow : Window
         var dialog = new SettingsWindow(_profiles) { Owner = this };
         if (dialog.ShowDialog() != true) return;
         ApplyAppSettings();
+        RefreshLog();
         _logger.LogInformation("Saved application and logging preferences");
         RefreshStatus();
     }
@@ -168,7 +174,7 @@ public partial class MainWindow : Window
     {
         var wizard = new ServiceWizard(_catalog, _profiles) { Owner = this };
         if (wizard.ShowDialog() != true || wizard.Created is not { } created) return;
-        var row = new ServiceRow(created);
+        var row = new ServiceRow(created, this);
         _rows.Add(row);
         ServiceList.SelectedItem = row;
         ServiceList.ScrollIntoView(row);
@@ -385,6 +391,7 @@ public partial class MainWindow : Window
     {
         var row = ConnectionsGrid.SelectedItem as ClientRow;
         DisconnectButton.IsEnabled = row != null;
+        ManageIdentity.IsEnabled = row?.Fingerprint != null;
         ClientTarget.Text = row == null ? "" : $"{row.RemoteEndPoint}  →  {row.ServerName} (port {row.Port})";
         ClientTarget.ToolTip = ClientTarget.Text;
     }
@@ -417,6 +424,7 @@ public partial class MainWindow : Window
     {
         Populate(ServerFilter, "All logs");
         Populate(ClientServerFilter, "All servers");
+        Populate(SecurityService, "All services");
 
         void Populate(ComboBox filter, string label)
         {
@@ -438,7 +446,10 @@ public partial class MainWindow : Window
         _revision = _log.Revision;
         var entries = _log.Snapshot(ServerFilter.SelectedValue is string { Length: > 0 } id ? id : null,
             LevelFilter.SelectedIndex <= 0 ? null : (LogLevel)(LevelFilter.SelectedIndex - 1), SearchBox.Text);
-        LogCount.Text = $"{entries.Length} visible";
+        if (SecurityOnly.IsChecked == true)
+            entries = entries.Where(entry => entry.Message.StartsWith("[Security] ", StringComparison.Ordinal)).ToArray();
+        LogCount.Text = $"{entries.Length} visible" + (!AppSettings.LogMessageContents ? "" :
+            AppSettings.SaveMessageContents ? "  |  Messages saved" : "  |  Messages live only");
         var selected = LogList.SelectedItems.Cast<LogEntry>().ToArray();
         LogList.ItemsSource = entries;
         foreach (var item in selected.Intersect(entries)) LogList.SelectedItems.Add(item);
@@ -448,6 +459,8 @@ public partial class MainWindow : Window
     private void CopyLog(object sender, RoutedEventArgs e) => RunLogAction(() =>
     {
         var entries = LogList.SelectedItems.Count > 0 ? LogList.SelectedItems.Cast<LogEntry>() : LogList.Items.Cast<LogEntry>();
+        // Exclude live-only messages from bulk clipboard copies unless explicitly selected.
+        if (LogList.SelectedItems.Count == 0) entries = entries.Where(x => !x.LiveOnly);
         var text = string.Join(Environment.NewLine, entries.Select(x => x.Text));
         if (text.Length > 0) Clipboard.SetText(text);
     });
@@ -482,7 +495,7 @@ public partial class MainWindow : Window
     }
 
     private bool Aggregate => DashboardNav.IsChecked == true;
-    private bool GlobalPage => Aggregate || ClientsNav.IsChecked == true;
+    private bool GlobalPage => Aggregate || ClientsNav.IsChecked == true || SecurityNav.IsChecked == true;
     private void UpdateTitle() => Title = GlobalPage || _store.Current.Name == "MonsterCore"
         ? "MonsterCore" : $"{_store.Current.Name} | MonsterCore";
 
@@ -504,7 +517,7 @@ public partial class MainWindow : Window
         ManageServers.Visibility = DashboardSubtitle.Visibility = GlobalPage ? Visibility.Visible : Visibility.Collapsed;
         SelectedHeading.Visibility = SelectedAddress.Visibility = StartStopButton.Visibility =
             GlobalPage ? Visibility.Collapsed : Visibility.Visible;
-        DashboardSubtitle.Text = all ? "All TCP servers   /   Totals since MonsterCore opened" : "Live TCP connections across servers";
+        DashboardSubtitle.Text = all ? "All TCP servers   /   Totals since MonsterCore opened" : SecurityNav.IsChecked == true ? "Access and client identities" : "Live TCP connections across servers";
         ClientsCard.Margin = new Thickness(all ? 6 : 0, 0, 6, 0);
         TrafficHeading.Text = all ? "Combined network traffic" : "Network traffic";
         UpdateTitle();
@@ -517,6 +530,7 @@ public partial class MainWindow : Window
         PageTitle.Text = selected.Content.ToString();
         UpdateDashboardLayout();
         ServicesPage.Visibility = selected == ServicesNav ? Visibility.Visible : Visibility.Collapsed;
+        SecurityPage.Visibility = selected == SecurityNav ? Visibility.Visible : Visibility.Collapsed;
         ClientsPage.Visibility = selected == ClientsNav ? Visibility.Visible : Visibility.Collapsed;
         LogsPage.Visibility = selected == LogsNav ? Visibility.Visible : Visibility.Collapsed;
         UpdateRange();
@@ -698,6 +712,7 @@ public partial class MainWindow : Window
         }
 
         if (ClientsPage.IsVisible) RefreshConnections();
+        if (SecurityPage.IsVisible) RefreshSecurity();
     }
 
     private void RefreshConnections()
@@ -724,6 +739,7 @@ public partial class MainWindow : Window
         foreach (var client in latest.Values) _connections.Add(new ClientRow(client));
     }
 
+    private long _nextHistorySave;
     private bool _closing;
     private bool _canClose;
 
@@ -746,6 +762,7 @@ public partial class MainWindow : Window
         await Task.Yield();
         try { await _services.StopAllAsync(); }
         catch (Exception ex) { _logger.LogError(ex, "Shutdown failed"); }
+        foreach (var profile in _profiles.All) profile.FlushConnections();
         _logger.LogInformation("Closing MonsterCore");
         _canClose = true;
         Close();
@@ -755,10 +772,10 @@ public partial class MainWindow : Window
         ? $"Retry in {profile.Recovery.SecondsRemaining}s"
         : profile.Server.IsRunning ? "Running" : profile.StartError != null ? "Failed" : "Stopped";
 
-    private static Brush ServiceTint(TcpProfile profile) => profile.Recovery.Waiting ? Brushes.Khaki
-        : profile.Server.IsRunning ? Brushes.MediumAquamarine : profile.StartError != null ? Brushes.LightSalmon : Brushes.LightSlateGray;
+    private Brush ServiceTint(TcpProfile profile) => (Brush)FindResource(profile.Recovery.Waiting ? "StatusCaution"
+        : profile.Server.IsRunning ? "StatusGood" : profile.StartError != null ? "StatusError" : "StatusNeutral");
 
-    private sealed class ServiceRow(TcpProfile profile) : INotifyPropertyChanged
+    private sealed class ServiceRow(TcpProfile profile, MainWindow window) : INotifyPropertyChanged
     {
         public TcpProfile Profile => profile;
         public string Name => profile.Store.Current.Name;
@@ -766,7 +783,7 @@ public partial class MainWindow : Window
         private ServerSettings Settings => profile.SessionSettings ?? profile.Store.Current;
         public string Clients => profile.Server.ConnectionCount == 1 ? "1 client" : $"{profile.Server.ConnectionCount} clients";
         public string State => ServiceStatus(profile);
-        public Brush Tint => ServiceTint(profile);
+        public Brush Tint => window.ServiceTint(profile);
         public event PropertyChangedEventHandler? PropertyChanged;
         public void Refresh() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
     }
@@ -776,6 +793,8 @@ public partial class MainWindow : Window
         public ClientRow(ClientSnapshot info)
         {
             Key = info.Key;
+            Fingerprint = info.Fingerprint;
+            Transport = info.Transport;
             Port = info.Port;
             RemoteEndPoint = info.RemoteEndPoint;
             ConnectedAt = info.ConnectedAt;
@@ -783,6 +802,10 @@ public partial class MainWindow : Window
         }
 
         public ClientKey Key { get; }
+        public string? Fingerprint { get; }
+        public string Transport { get; }
+        public string Authentication => Fingerprint == null ? "Unauthenticated" : "Authenticated";
+        public string Identity { get; private set; } = "";
         public string ServerName { get; private set; } = "";
         public int Port { get; }
         public string ShortId => Key.ClientId.ToString("N")[..8];
@@ -798,7 +821,8 @@ public partial class MainWindow : Window
 
         public void Refresh(ClientSnapshot info)
         {
-            if (ServerName == info.ServerName && BytesReceived == info.BytesReceived && BytesSent == info.BytesSent) return;
+            if (Identity == info.Identity && ServerName == info.ServerName && BytesReceived == info.BytesReceived && BytesSent == info.BytesSent) return;
+            Identity = info.Identity;
             ServerName = info.ServerName;
             BytesReceived = info.BytesReceived;
             BytesSent = info.BytesSent;

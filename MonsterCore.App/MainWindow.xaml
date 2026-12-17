@@ -5,11 +5,67 @@
  Title="MonsterCore" Width="1210" Height="816" MinWidth="1010" MinHeight="700"
  Background="#0D1320" Foreground="#F1F5FD" FontSize="14" FontFamily="Segoe UI" WindowStartupLocation="CenterScreen">
  <Window.Resources>
+  <SolidColorBrush x:Key="RowSelected" Color="#124447"/>
+  <SolidColorBrush x:Key="RowHover" Color="#21314B"/>
+  <SolidColorBrush x:Key="RowFocus" Color="#62E7C6"/>
+  <SolidColorBrush x:Key="RowText" Color="#F1F5FD"/>
+  <SolidColorBrush x:Key="StatusGood" Color="#83EDB0"/>
+  <SolidColorBrush x:Key="StatusCaution" Color="#FFCA7A"/>
+  <SolidColorBrush x:Key="StatusError" Color="#FFA39C"/>
+  <SolidColorBrush x:Key="StatusSoon" Color="#FFEB80"/>
+  <SolidColorBrush x:Key="StatusNeutral" Color="#B8C9DE"/>
+  <Style x:Key="ReadableCell" TargetType="DataGridCell">
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="Foreground" Value="{StaticResource RowText}"/>
+   <Setter Property="BorderBrush" Value="Transparent"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="DataGridCell">
+      <Border BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}">
+       <ContentPresenter VerticalAlignment="Center"/>
+      </Border>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+   <Style.Triggers>
+    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+     <Setter Property="Background" Value="{StaticResource RowHover}"/>
+    </DataTrigger>
+    <Trigger Property="IsSelected" Value="True">
+     <Setter Property="Background" Value="{StaticResource RowSelected}"/>
+    </Trigger>
+    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+     <Setter Property="BorderBrush" Value="{StaticResource RowFocus}"/>
+    </Trigger>
+   </Style.Triggers>
+  </Style>
   <Style x:Key="ClientCell" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="{StaticResource RowText}"/>
    <Setter Property="VerticalAlignment" Value="Center"/>
    <Setter Property="Margin" Value="4,0"/>
    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
    <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+  </Style>
+  <Style x:Key="AccessCell" TargetType="TextBlock" BasedOn="{StaticResource ClientCell}">
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Style.Triggers>
+    <DataTrigger Binding="{Binding State}" Value="Allowed"><Setter Property="Foreground" Value="{StaticResource StatusGood}"/></DataTrigger>
+    <DataTrigger Binding="{Binding State}" Value="Pending"><Setter Property="Foreground" Value="{StaticResource StatusCaution}"/></DataTrigger>
+    <DataTrigger Binding="{Binding State}" Value="Revoked"><Setter Property="Foreground" Value="{StaticResource StatusError}"/></DataTrigger>
+   </Style.Triggers>
+  </Style>
+  <Style x:Key="AuthCell" TargetType="TextBlock" BasedOn="{StaticResource ClientCell}">
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Foreground" Value="{StaticResource StatusGood}"/>
+   <Style.Triggers>
+    <DataTrigger Binding="{Binding Fingerprint}" Value="{x:Null}"><Setter Property="Foreground" Value="{StaticResource StatusCaution}"/></DataTrigger>
+   </Style.Triggers>
+  </Style>
+  <Style x:Key="ExpiryCell" TargetType="TextBlock" BasedOn="{StaticResource ClientCell}">
+   <Style.Triggers>
+    <DataTrigger Binding="{Binding ExpiryStatus}" Value="Soon"><Setter Property="Foreground" Value="{StaticResource StatusSoon}"/></DataTrigger>
+    <DataTrigger Binding="{Binding ExpiryStatus}" Value="Expired"><Setter Property="Foreground" Value="{StaticResource StatusError}"/></DataTrigger>
+   </Style.Triggers>
   </Style>
   <Style x:Key="Panel" TargetType="Border">
    <Setter Property="Background" Value="#171F30"/><Setter Property="BorderBrush" Value="#29364B"/>
@@ -57,6 +113,7 @@
      <RadioButton x:Name="ServicesNav" Style="{StaticResource Nav}" Content="Services" Tag="&#xE8F1;" Checked="PageChanged"/>
      <RadioButton x:Name="PerformanceNav" Style="{StaticResource Nav}" Content="Performance" Tag="&#xE9D9;"  Checked="PageChanged"/>
      <RadioButton x:Name="ClientsNav" Style="{StaticResource Nav}" Content="Clients" Tag="&#xE716;"  Checked="PageChanged"/>
+     <RadioButton x:Name="SecurityNav" Style="{StaticResource Nav}" Content="Security" Tag="&#xEA18;" Checked="PageChanged"/>
      <RadioButton x:Name="LogsNav" Style="{StaticResource Nav}" Content="Logs" Tag="&#xE9F9;"  Checked="PageChanged"/>
      <Border Height="1" Background="#29364B" Margin="8,24"/>
      <StackPanel x:Name="SelectedAddress">
@@ -114,8 +171,8 @@
             </Grid>
            </Border>
            <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#21314B"/></Trigger>
-            <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="BorderBrush" Value="#53E4C2"/><Setter TargetName="Row" Property="Background" Value="#153338"/></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{StaticResource RowHover}"/></Trigger>
+            <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource RowFocus}"/><Setter TargetName="Row" Property="Background" Value="{StaticResource RowSelected}"/></Trigger>
            </ControlTemplate.Triggers>
           </ControlTemplate>
          </Setter.Value>
@@ -247,6 +304,75 @@
       </DockPanel>
      </Border>
     </Grid>
+    <Grid x:Name="SecurityPage" Visibility="Collapsed">
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+     <DockPanel Margin="0,0,0,12">
+      <Button Content="Security logs" DockPanel.Dock="Right" Click="OpenSecurityLogs" Margin="6,0,0,0"/>
+      <ComboBox x:Name="SecurityService" Width="200" DisplayMemberPath="Name" SelectedValuePath="Id"
+                SelectionChanged="SecurityServiceChanged" AutomationProperties.Name="Filter security by service"/>
+      <TextBlock x:Name="ServiceProtection" Style="{StaticResource Caption}" Margin="14,0,0,0" TextWrapping="Wrap"/>
+     </DockPanel>
+     <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,-6,12">
+      <Border Style="{StaticResource Panel}" Margin="0,0,6,0" Padding="12,10">
+       <StackPanel><TextBlock Text="Authenticated" Style="{StaticResource Caption}"/>
+        <TextBlock x:Name="TlsSessions" FontWeight="SemiBold" FontSize="26" Foreground="#53E4C2" Margin="0,2"/>
+        <TextBlock Text="TLS sessions" FontSize="12" Foreground="#A6B7CD"/>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Panel}" Margin="0,0,6,0" Padding="12,10">
+       <StackPanel><TextBlock Text="Unauthenticated" Style="{StaticResource Caption}"/>
+        <TextBlock x:Name="PlainSessions" FontWeight="SemiBold" FontSize="26" Foreground="#F6C77A" Margin="0,2"/>
+        <TextBlock Text="Plain TCP sessions" FontSize="12" Foreground="#A6B7CD"/>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Panel}" Margin="0,0,6,0" Padding="12,10">
+       <StackPanel><TextBlock Text="TLS failures" Style="{StaticResource Caption}"/>
+        <TextBlock x:Name="TlsFailures" FontWeight="SemiBold" FontSize="26" Foreground="#FFA79D" Margin="0,2"/>
+        <TextBlock Text="Since launch" FontSize="12" Foreground="#A6B7CD"/>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Panel}" Margin="0,0,6,0" Padding="12,10">
+       <StackPanel><TextBlock Text="Access denials" Style="{StaticResource Caption}"/>
+        <TextBlock x:Name="IpDenials" FontWeight="SemiBold" FontSize="26" Foreground="#B8C5FF" Margin="0,2"/>
+        <TextBlock Text="IP rules and limits" FontSize="12" Foreground="#A6B7CD"/>
+       </StackPanel>
+      </Border>
+     </UniformGrid>
+     <Border Grid.Row="2" Style="{StaticResource Panel}" Padding="14">
+      <Grid>
+       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+       <DockPanel>
+        <TextBlock x:Name="AccessSummary" DockPanel.Dock="Right" Foreground="#A6B7CD" VerticalAlignment="Center"/>
+        <TextBlock Text="Client certificates" Style="{StaticResource Heading}"/>
+       </DockPanel>
+       <TextBlock x:Name="SecurityNotice" Grid.Row="1" Margin="0,5,0,10" TextWrapping="Wrap" Foreground="#F6C77A" FontSize="13"/>
+       <DataGrid x:Name="IdentityGrid" CellStyle="{StaticResource ReadableCell}" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
+         IsSynchronizedWithCurrentItem="False" SelectionChanged="IdentitySelected" HeadersVisibility="Column"
+         GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#334155" RowHeight="36" Background="#111B2A"
+         Foreground="#E4EFFF" RowBackground="#151F31" AlternatingRowBackground="#1A2639" SelectionMode="Single" CanUserAddRows="False">
+        <DataGrid.Columns>
+         <DataGridTextColumn Header="Identity" Binding="{Binding Label}" Width="1.4*" MinWidth="112" ElementStyle="{StaticResource ClientCell}"/>
+         <DataGridTextColumn Header="Service" Binding="{Binding Service}" Width="*" MinWidth="96" ElementStyle="{StaticResource ClientCell}"/>
+         <DataGridTextColumn Header="Access" Binding="{Binding State}" Width="96" MinWidth="90" ElementStyle="{StaticResource AccessCell}"/>
+         <DataGridTextColumn Header="Online" Binding="{Binding Sessions}" Width="66" MinWidth="56" ElementStyle="{StaticResource ClientCell}"/>
+         <DataGridTextColumn Header="Last connected" Binding="{Binding Last}" Width="148" MinWidth="132" ElementStyle="{StaticResource ClientCell}"/>
+         <DataGridTextColumn Header="Expires" Binding="{Binding Expiry}" Width="108" MinWidth="92" ElementStyle="{StaticResource ExpiryCell}"/>
+        </DataGrid.Columns>
+       </DataGrid>
+       <TextBlock x:Name="NoIdentities" Grid.Row="2" Text="No client certificates configured. Add one in Services > Configure > Network." TextWrapping="Wrap"
+                  Margin="24" HorizontalAlignment="Center" TextAlignment="Center" Style="{StaticResource Caption}" IsHitTestVisible="False"/>
+       <StackPanel Grid.Row="3" Margin="0,12,0,0" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}">
+        <TextBlock x:Name="IdentityPin" Text="Select a certificate to manage access." FontFamily="Consolas" FontSize="13" Foreground="#A6B7CD" Margin="0,0,0,8" TextWrapping="Wrap"/>
+        <DockPanel x:Name="IdentityActions" IsEnabled="False">
+         <Button x:Name="ChangeAccess" DockPanel.Dock="Right" Content="Revoke access" Margin="10,0,0,0" Click="ToggleCertificate"/>
+         <Button DockPanel.Dock="Right" Content="Save name" Margin="8,0,0,0" Click="SaveIdentity"/>
+         <TextBlock Text="Display name" Style="{StaticResource Caption}" Margin="0,0,10,0"/>
+         <TextBox x:Name="IdentityName" MaxLength="48" AutomationProperties.Name="Client display name"/>
+        </DockPanel>
+       </StackPanel>
+      </Grid>
+     </Border>
+    </Grid>
     <Border x:Name="ClientsPage" Style="{StaticResource Panel}" Visibility="Collapsed">
      <Grid>
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -256,13 +382,16 @@
        <TextBlock x:Name="ClientCount" DockPanel.Dock="Right" Style="{StaticResource Caption}" Margin="16,0,0,0"/>
        <TextBlock Text="Search" Style="{StaticResource Caption}" Margin="16,0,8,0"/>
        <TextBox x:Name="ClientSearch" TextChanged="ClientFilterChanged" AutomationProperties.Name="Search clients"
-                ToolTip="Search by server, port, remote endpoint or client ID"/>
+                ToolTip="Search by name, fingerprint, transport, server, port, endpoint or ID"/>
       </DockPanel>
-                    <DataGrid x:Name="ConnectionsGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
+                    <DataGrid x:Name="ConnectionsGrid" CellStyle="{StaticResource ReadableCell}" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
                               IsSynchronizedWithCurrentItem="False" SelectionChanged="ClientSelectionChanged"
                               HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#334155" RowHeight="40" Background="#111B2A" Foreground="#E4EFFF" RowBackground="#151F31" AlternatingRowBackground="#1A2639" SelectionMode="Single" CanUserAddRows="False">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Server" Binding="{Binding ServerName}" Width="*" MinWidth="106" ElementStyle="{StaticResource ClientCell}"/>
+                            <DataGridTextColumn Header="Identity" Binding="{Binding Identity}" Width="132" ElementStyle="{StaticResource ClientCell}"/>
+                            <DataGridTextColumn Header="Transport" Binding="{Binding Transport}" Width="94" ElementStyle="{StaticResource ClientCell}"/>
+                            <DataGridTextColumn Header="Authentication" Binding="{Binding Authentication}" Width="145" ElementStyle="{StaticResource AuthCell}"/>
                             <DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="66" ElementStyle="{StaticResource ClientCell}"/>
                             <DataGridTextColumn Header="ID" Binding="{Binding ShortId}" Width="90" ElementStyle="{StaticResource ClientCell}"/>
                             <DataGridTextColumn Header="Remote endpoint" Binding="{Binding RemoteEndPoint}" Width="1.2*" MinWidth="166" ElementStyle="{StaticResource ClientCell}"/>
@@ -272,6 +401,7 @@
                         </DataGrid.Columns>
                     </DataGrid>
       <DockPanel Grid.Row="2" Margin="0,10,0,0">
+       <Button x:Name="ManageIdentity" Content="Manage identity" IsEnabled="False" Click="OpenIdentity"/>
        <Button x:Name="DisconnectButton" Content="Disconnect Selected" IsEnabled="False" Click="DisconnectSelected_Click"/>
        <TextBlock x:Name="ClientTarget" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Margin="8,0,0,0"/>
       </DockPanel>
@@ -285,6 +415,8 @@
                                   DisplayMemberPath="Name" SelectedValuePath="Id" AutomationProperties.Name="Filter logs by server"
                                   ToolTip="Show all logs or just one TCP server"/>
                         <ComboBox x:Name="LevelFilter" Width="140" SelectionChanged="FilterChanged" />
+                        <CheckBox x:Name="SecurityOnly" DockPanel.Dock="Right" Content="Security" Margin="6,0" VerticalAlignment="Center"
+                                  Checked="FilterChanged" Unchecked="FilterChanged" ToolTip="Show security events only"/>
                         <CheckBox x:Name="DebugToggle" DockPanel.Dock="Right" Content="Debug" Margin="6,0" VerticalAlignment="Center"
                                   Checked="DebugChanged" Unchecked="DebugChanged" ToolTip="Include Debug and Trace events for this session"/>
                         <TextBlock Text="Search" VerticalAlignment="Center" Margin="14,0,4,0"/>
@@ -308,6 +440,20 @@
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem">
                                 <Setter Property="Foreground" Value="#CAE7DA"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="LogRow" BorderThickness="1" BorderBrush="Transparent" Background="Transparent" Padding="5,2">
+                                                <ContentPresenter/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="LogRow" Property="Background" Value="{StaticResource RowHover}"/></Trigger>
+                                                <Trigger Property="IsSelected" Value="True"><Setter TargetName="LogRow" Property="Background" Value="{StaticResource RowSelected}"/></Trigger>
+                                                <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="LogRow" Property="BorderBrush" Value="{StaticResource RowFocus}"/></Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Level}" Value="Trace"><Setter Property="Foreground" Value="#A7BAD2"/></DataTrigger>
                                     <DataTrigger Binding="{Binding Level}" Value="Debug"><Setter Property="Foreground" Value="#7FB7FF"/></DataTrigger>

@@ -24,6 +24,9 @@ static void Check(bool ok, string name)
     Console.WriteLine($"PASS  {name}");
 }
 
+await MessageChecks.RunAsync(Check);
+AccessChecks.Run(Check);
+await TlsChecks.RunAsync(new TestLog(), welcome, Check);
 Check(StabilityRun.OccupiedBytes(6L << 30, 1L << 30) == 5L << 30, "64-bit managed memory calculation");
 foreach (var (heap, fragmented) in new[] { (-1, 0), (100, -1), (100, 101) })
 {
@@ -164,6 +167,7 @@ await WaitUntil(() => log.Contains("(peer closed)"));
 await timed.DrainAsync();
 Check(timed.Statistics.Total == 2, "Peer close and slot reuse");
 
+await RecoveryChecks.RunAsync(Check);
 await server.StartAsync(testPort, 10, 0);
 using var client = new TcpClient();
 try
@@ -507,7 +511,6 @@ finally
     sandbox.Delete(recursive: true);
 }
 
-await RecoveryChecks.RunAsync(Check);
 
 sealed record TestSettings(string Label);
 

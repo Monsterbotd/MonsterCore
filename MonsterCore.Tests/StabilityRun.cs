@@ -43,7 +43,12 @@ internal static class StabilityRun
         var timer = Stopwatch.StartNew();
         var duration = TimeSpan.FromMinutes(minutes);
         using var process = Process.GetCurrentProcess();
-        int cycle = 0;
+        int cycle = 0, securityRounds = 0;
+        var welcome = Encoding.UTF8.GetString(greeting);
+        static void Require(bool passed, string check)
+        {
+            if (!passed) throw new InvalidDataException($"Extended check failed: {check}");
+        }
         long expectedBytes = 0;
         var payload = new byte[256];
         var nextReport = TimeSpan.Zero;
@@ -52,7 +57,7 @@ internal static class StabilityRun
         {
             var heap = SampleManagedBytes();
             process.Refresh();
-            Console.WriteLine($"{phase} {timer.Elapsed:hh\\:mm\\:ss} cycles={cycle} managed={heap / 1048576d:F2} MiB working={process.WorkingSet64 / 1048576d:F1} MiB handles={process.HandleCount} simulated={pool.Count} TCP={server.ConnectionCount}");
+            Console.WriteLine($"{phase} {timer.Elapsed:hh\\:mm\\:ss} cycles={cycle} managed={heap / 1048576d:F2} MiB working={process.WorkingSet64 / 1048576d:F1} MiB handles={process.HandleCount} simulated={pool.Count} TCP={server.ConnectionCount} securityRounds={securityRounds}");
         }
 
         async Task<TcpClient> ConnectAsync()
@@ -75,7 +80,7 @@ internal static class StabilityRun
             try { peers.Add(await ConnectAsync()); }
             catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AccessDenied)
             {
-                Console.WriteLine("SKIP  Windows denied loopback. Running simulated sessions and real listener restart checks only.");
+                Console.WriteLine("SKIP  Windows denied loopback. Continuing in-memory TLS, logging, simulated sessions and listener restarts.");
             }
             if (peers.Count > 0)
                 while (peers.Count < 4) peers.Add(await ConnectAsync());
@@ -107,6 +112,10 @@ internal static class StabilityRun
                 }
                 if (timer.Elapsed >= nextReport)
                 {
+                    // Isolated TLS streams use temporary certificates, never the user's certificate store.
+                    await TlsChecks.RunAsync(new TestLog(), welcome, Require);
+                    await MessageChecks.RunAsync(Require);
+                    securityRounds++;
                     Report("SAMPLE");
                     nextReport += TimeSpan.FromSeconds(30);
                 }
@@ -128,6 +137,9 @@ internal static class StabilityRun
         }
         Report("FINAL");
         Console.WriteLine($"PASS  {pool.Statistics.Total} simulated sessions, 100 listener restarts and clean drain.");
+        Require(securityRounds > 0, "No TLS rounds ran");
+        Console.WriteLine($"PASS  {securityRounds} in-memory TLS rounds: authentication, revocation, reconnect, message logging and privacy.");
+        if (expectedBytes == 0) Environment.ExitCode = 2;
         Console.WriteLine(expectedBytes > 0 ? $"PASS  {expectedBytes} live TCP bytes" : "INCOMPLETE  Live TCP test skipped.");
         Console.WriteLine("Review memory and handle samples for growth. A short run cannot rule out long-term leaks.");
     }

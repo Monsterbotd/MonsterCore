@@ -10,6 +10,7 @@ public partial class TcpConfigurationWindow : Window
 {
     private readonly TcpProfiles _profiles;
     private readonly TcpProfile _profile;
+    private ClientIdentity[]? _importedIdentities;
 
     public TcpConfigurationWindow(TcpProfiles profiles, TcpProfile profile)
     {
@@ -45,7 +46,11 @@ public partial class TcpConfigurationWindow : Window
     private static string Describe(string label, ServerSettings settings)
     {
         var idle = settings.IdleSeconds == 0 ? "Off" : $"{settings.IdleSeconds} s";
-        return $"{label}\n{settings.Address}\n{settings.Port}\n{settings.MaxClients}\n{idle}";
+        var mode = settings.Security == null ? "Plain TCP" : settings.Security.LocalTest ? "Local test TLS" : "Mutual TLS";
+        var access = settings.Access == null ? "Off" : "On";
+        var clients = settings.Security?.Clients().Length.ToString() ?? "-";
+        var failures = settings.Security?.FailureLimit.ToString() ?? "-";
+        return $"{label}\n{settings.Address}\n{settings.Port}\n{settings.MaxClients}\n{idle}\n{mode}\n{access}\n{clients}\n{failures}";
     }
 
     private void Populate(ServerSettings settings)
@@ -80,8 +85,20 @@ public partial class TcpConfigurationWindow : Window
             var draft = Network.Apply(_profile.Store.Current) with
             {
                 Name = ServiceName.Text.Trim(), Description = Description.Text.Trim(),
-                AutoStart = AutoStart.IsChecked == true, Recovery = recovery
+                AutoStart = AutoStart.IsChecked == true, Recovery = recovery, Identities = _importedIdentities
             };
+            var warnings = new List<string>();
+            if (_profile.Store.Current.Security != null && draft.Security == null)
+                warnings.Add("Allowed clients will connect without encryption or authentication.");
+            if (_profile.Store.Current.Access != null && draft.Access == null)
+                warnings.Add("All IP restrictions will be removed.");
+            var pins = (draft.Security?.Clients() ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (_profile.Identities.Any(c => !pins.Contains(c.Fingerprint)))
+                warnings.Add("Removing certificates disconnects matching sessions now and deletes their names, history and revocation status. Adding a removed fingerprint again grants access.");
+            if (warnings.Count > 0 && MessageBox.Show(this,
+                    string.Join(" ", warnings) + " Save these changes?",
+                    "Change access rules?", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                return;
             _profiles.SaveService(_profile, draft);
             DialogResult = true;
         }
@@ -93,6 +110,7 @@ public partial class TcpConfigurationWindow : Window
 
     private void ResetClick(object sender, RoutedEventArgs e)
     {
+        _importedIdentities = null;
         Populate(_profile.Store.Current);
         Pages.SelectedItem = GeneralPage;
         ShowMessage("Restored the last saved values.");
@@ -113,6 +131,7 @@ public partial class TcpConfigurationWindow : Window
         try
         {
             var settings = SettingsStore.Read(picker.FileName);
+            _importedIdentities = settings.Identities;
             Populate(settings);
             Pages.SelectedItem = GeneralPage;
             ShowMessage($"Imported {settings.Address}:{settings.Port}. Automatic startup {(settings.AutoStart ? "on" : "off")}, recovery {(settings.Recovery != null ? "on" : "off")}. Review before saving.");

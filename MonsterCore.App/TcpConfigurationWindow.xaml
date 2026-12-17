@@ -43,7 +43,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
      <StackPanel Margin="16">
       <local:TcpNetworkEditor x:Name="Network"/>
-      <TextBlock Text="Only use trusted networks. TCP connections are unencrypted." Foreground="#F6C77A" TextWrapping="Wrap"/>
+
      </StackPanel>
     </ScrollViewer>
    </TabItem>
@@ -79,7 +79,7 @@
        <Grid.ColumnDefinitions>
         <ColumnDefinition Width="125"/><ColumnDefinition/><ColumnDefinition/>
        </Grid.ColumnDefinitions>
-       <TextBlock Foreground="#ADC0D7" LineHeight="28" Text="&#10;Address&#10;Port&#10;Max clients&#10;Idle timeout"/>
+       <TextBlock Foreground="#ADC0D7" LineHeight="28" Text="&#10;Address&#10;Port&#10;Max clients&#10;Idle timeout&#10;Transport&#10;IP rules&#10;Client pins&#10;Failures / min"/>
        <TextBlock x:Name="Live" Grid.Column="1" LineHeight="28" Foreground="#53E4C2"/>
        <TextBlock x:Name="Saved" Grid.Column="2" LineHeight="28"/>
       </Grid>

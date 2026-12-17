@@ -6,7 +6,7 @@ namespace MonsterCore.Core.Hosting;
 public enum ServerAction { Start, Stop, Restart }
 public sealed record ServerResult(TcpProfile Profile, Exception? Error);
 
-public sealed class TcpProfile(SettingsStore store, ServerManager server, ILogger logger)
+public sealed partial class TcpProfile(SettingsStore store, ServerManager server, ILogger logger)
 {
     public ILogger Logger { get; } = logger;
     public SettingsStore Store { get; } = store;
@@ -40,7 +40,8 @@ public sealed class TcpProfiles
             foreach (var client in server.Connections)
             {
                 var snapshot = new ClientSnapshot(new(server.Id, client.Id), name, server.Port,
-                    client.RemoteEndPoint, client.ConnectedAt, client.BytesReceived, client.BytesSent);
+                    client.RemoteEndPoint, client.ConnectedAt, client.BytesReceived, client.BytesSent,
+                    client.Fingerprint is string pin ? profile.Identity(pin).Label : "Unknown", client.Transport, client.Fingerprint);
                 if (snapshot.Matches(search)) yield return snapshot;
             }
         }
@@ -94,9 +95,9 @@ public sealed class TcpProfiles
                 if (!Guid.TryParseExact(id, "N", out _)) continue;
                 try
                 {
-                    var settings = SettingsStore.Read(path);
-                    Validate(settings);
-                    Register(new SettingsStore(path, settings), id);
+                    var store = SettingsStore.OpenExisting(path);
+                    Validate(store.Current);
+                    Register(store, id);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
                 {
@@ -115,6 +116,8 @@ public sealed class TcpProfiles
         var logger = _logger(store, id);
         var server = _catalog.Create<ServerManager>(ServiceCatalog.Tcp.Id, id, logger);
         var profile = new TcpProfile(store, server, logger);
+        server.ClientConnected += profile.Track;
+        profile.ApplyRevocations();
         _services.Register(server);
         _profiles.Add(profile);
         return profile;
@@ -163,7 +166,8 @@ public sealed class TcpProfiles
     // Each editor can only replace its own section, including on import.
     private static ServerSettings WithTcpSettings(ServerSettings target, ServerSettings source) => target with
     {
-        Name = source.Name, Description = source.Description, AutoStart = source.AutoStart, Recovery = source.Recovery,
+        Identities = source.Identities,
+        Name = source.Name, Description = source.Description, AutoStart = source.AutoStart, Recovery = source.Recovery, Security = source.Security, Access = source.Access,
         Address = source.Address, Port = source.Port, MaxClients = source.MaxClients, IdleSeconds = source.IdleSeconds
     };
 
@@ -185,8 +189,21 @@ public sealed class TcpProfiles
         Validate(settings, match);
         bool networkChanged = !store.Current.HasSameNetwork(settings);
         bool policyChanged = store.Current.Recovery != settings.Recovery;
+        // Import names for new pins but never lift an existing revocation through an older draft.
+        var known = (store.Current.Identities ?? []).ToDictionary(i => i.Fingerprint, StringComparer.OrdinalIgnoreCase);
+        foreach (var imported in settings.Identities ?? [])
+        {
+            if (!known.TryGetValue(imported.Fingerprint, out var current))
+                known.Add(imported.Fingerprint, imported with { LastConnected = null, Expires = null });
+            else if (imported.Revoked)
+                known[imported.Fingerprint] = current with { Revoked = true };
+        }
+        var pins = (settings.Security?.Clients() ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var kept = known.Values.Where(i => pins.Contains(i.Fingerprint)).ToArray();
+        settings = settings with { Identities = kept.Length == 0 ? null : kept };
         store.Save(settings);
         var profile = match ?? Register(store, Path.GetFileNameWithoutExtension(store.FilePath));
+        profile.ApplyRevocations();
         if (policyChanged || (networkChanged && !profile.Server.IsRunning))
         {
             CancelRecovery(profile);
@@ -203,7 +220,8 @@ public sealed class TcpProfiles
         profile.Store.Current with
         {
             Address = session.Address, Port = session.Port,
-            MaxClients = session.MaxClients, IdleSeconds = session.IdleSeconds
+            MaxClients = session.MaxClients, IdleSeconds = session.IdleSeconds,
+            Security = session.Security, Access = session.Access
         };
 
     public async Task RestartAsync(TcpProfile profile)
@@ -243,6 +261,8 @@ public sealed class TcpProfiles
         CancelRecovery(profile);
         try
         {
+            // Session overrides cannot replace the saved authentication policy.
+            settings = settings with { Security = profile.Store.Current.Security, Access = profile.Store.Current.Access };
             Validate(settings, profile);
             await _services.StartAsync(profile.Server.Id, settings);
             profile.PendingNetwork = false;
@@ -342,7 +362,7 @@ public sealed class TcpProfiles
     {
         if (profile == Primary || !_profiles.Contains(profile))
             throw new InvalidOperationException("Only additional TCP services can be removed.");
-        _services.RemoveStopped(profile.Server.Id, () => File.Delete(profile.Store.FilePath));
+        _services.RemoveStopped(profile.Server.Id, profile.Store.Delete);
         CancelRecovery(profile);
         _removed += profile.Server.LifetimeTotals;
         _profiles.Remove(profile);

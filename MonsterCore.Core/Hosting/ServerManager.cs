@@ -23,6 +23,8 @@ public sealed class ServerManager : IManagedService<ServerSettings>
         _tcpServer.ClientDisconnected += (_, client) => ClientDisconnected?.Invoke(this, client);
     }
 
+    public ListenerSecurity Security => _tcpServer.Security;
+    internal void SetRevoked(IEnumerable<string> pins) => _tcpServer.SetRevoked(pins);
     public bool IsRunning => _tcpServer.IsRunning;
     public Exception? ListenerFailure => _tcpServer.ListenerFailure;
     public int Port => _tcpServer.Port;
@@ -56,7 +58,7 @@ public sealed class ServerManager : IManagedService<ServerSettings>
         try
         {
             await _tcpServer.RestartAsync(IPAddress.Parse(settings.Address), settings.Port,
-                settings.MaxClients, settings.IdleSeconds).ConfigureAwait(false);
+                settings.MaxClients, settings.IdleSeconds, settings.Security, settings.Access).ConfigureAwait(false);
             ActiveSettings = settings;
         }
         finally { if (!IsRunning) ActiveSettings = null; }
@@ -103,7 +105,7 @@ public sealed class ServerManager : IManagedService<ServerSettings>
 
     private async Task StartCoreAsync(ServerSettings settings, CancellationToken token)
     {
-        await _tcpServer.StartAsync(IPAddress.Parse(settings.Address), settings.Port, settings.MaxClients, settings.IdleSeconds, token).ConfigureAwait(false);
+        await _tcpServer.StartAsync(IPAddress.Parse(settings.Address), settings.Port, settings.MaxClients, settings.IdleSeconds, token, settings.Security, settings.Access).ConfigureAwait(false);
         ActiveSettings = settings;
     }
 

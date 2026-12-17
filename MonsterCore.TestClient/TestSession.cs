@@ -1,4 +1,7 @@
 using System.IO;
+using System.Net.Security;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -8,7 +11,7 @@ namespace MonsterCore.TestClient;
 // Session state and callbacks run on the caller's synchronization context.
 internal sealed class TestSession : IDisposable
 {
-    private readonly Dictionary<int, TcpClient> _clients = new();
+    private readonly Dictionary<int, Stream> _clients = new();
     private readonly CancellationTokenSource _stop = new();
     private readonly CancellationToken _token;
     public int Count => _clients.Count;
@@ -18,42 +21,59 @@ internal sealed class TestSession : IDisposable
 
     public TestSession() => _token = _stop.Token;
 
-    public async Task ConnectAsync(IPAddress address, int port, int count)
+    public async Task ConnectAsync(IPAddress address, int port, int count, X509Certificate2? certificate, string target, string? localServer)
     {
         if (count is < 1 or > 10 || (count > 1 && !IPAddress.IsLoopback(address)))
             throw new ArgumentException("Choose 1 client for remote hosts or 1-10 for loopback.");
-        await Task.WhenAll(Enumerable.Range(1, count).Select(id => ConnectOneAsync(id, address, port)));
+        if (localServer != null && !address.Equals(IPAddress.Loopback))
+            throw new ArgumentException("Local test trust requires 127.0.0.1.");
+        await Task.WhenAll(Enumerable.Range(1, count).Select(id => ConnectOneAsync(id, address, port, certificate, target, localServer)));
     }
 
-    private async Task ConnectOneAsync(int id, IPAddress address, int port)
+    private async Task ConnectOneAsync(int id, IPAddress address, int port, X509Certificate2? certificate, string target, string? localServer)
     {
         var client = new TcpClient(address.AddressFamily);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        Stream? stream = null;
+        timeout.CancelAfter(TimeSpan.FromSeconds(certificate == null ? 5 : 15));
         try
         {
             await client.ConnectAsync(address, port, timeout.Token);
+            stream = client.GetStream();
+            if (certificate != null)
+            {
+                var tls = new SslStream(stream);
+                stream = tls;
+                await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                {
+                    TargetHost = target, ClientCertificates = new() { certificate },
+                    AllowTlsResume = false, AllowRenegotiation = false,
+                    CertificateChainPolicy = localServer == null ? null : MonsterCore.Shared.PersonalCertificate.LocalTrust([localServer], true),
+                    CertificateRevocationCheckMode = X509RevocationMode.Online
+                }, timeout.Token);
+                Activity?.Invoke($"#{id} negotiated {tls.SslProtocol} with {target}");
+            }
             _token.ThrowIfCancellationRequested();
-            _clients.Add(id, client);
+            _clients.Add(id, stream);
             Activity?.Invoke($"#{id} connected from {client.Client.LocalEndPoint}");
-            _ = ReceiveAsync(id, client);
+            _ = ReceiveAsync(id, stream);
         }
-        catch (Exception ex) when (ex is SocketException or OperationCanceledException)
+        catch (Exception ex) when (IsConnectionError(ex) || ex is AuthenticationException or System.Security.Cryptography.CryptographicException or ArgumentException or InvalidDataException)
         {
+            stream?.Dispose();
             client.Dispose();
             if (!_token.IsCancellationRequested)
                 Activity?.Invoke($"#{id} connection failed: {(ex is OperationCanceledException ? "Timed out" : ex.Message)}");
         }
     }
 
-    private async Task ReceiveAsync(int id, TcpClient client)
+    private async Task ReceiveAsync(int id, Stream stream)
     {
         var bytes = new byte[4096];
         var chars = new char[Encoding.UTF8.GetMaxCharCount(bytes.Length)];
         var decoder = Encoding.UTF8.GetDecoder();
         try
         {
-            var stream = client.GetStream();
             while (!_token.IsCancellationRequested)
             {
                 int n = await stream.ReadAsync(bytes, _token);
@@ -79,7 +99,7 @@ internal sealed class TestSession : IDisposable
             if (_token.IsCancellationRequested) return;
             try
             {
-                await client.GetStream().WriteAsync(bytes, _token);
+                await client.WriteAsync(bytes, _token);
                 Sent += bytes.Length;
                 Activity?.Invoke($"#{id} sent {bytes.Length} B");
             }

@@ -4,14 +4,17 @@
 
 Windows server-hosting foundation built with C#, WPF, .NET 10, the .NET Generic Host, and an asynchronous TCP listener.
 
-MonsterCore uses a service catalog and service-specific settings for start and restart.
-TCP remains the only built-in service. Existing 1.1.0 profiles load without conversion.
-The TCP greeting is `MONSTERCORE/1.2.0` followed by a newline.
+TCP is the only built-in service. Version 1.3.0 adds optional mutual TLS,
+IPv4 access rules and a Security page for managing client certificates.
+Existing 1.2.0 profiles retain their settings and continue using plain TCP.
+
+Before upgrading, close MonsterCore and back up `%LOCALAPPDATA%\MonsterCore`.
+Restore that backup if you roll back. Older versions may reject newer fields.
+Clients that check the greeting must expect `MONSTERCORE/1.3.0` followed by a newline.
 
 Open MonsterCore.sln or run setup.ps1 from the repository root.
 The first launch imports existing ServerHost preferences, including automatic
-startup. The original profile remains untouched. The TCP greeting now begins
-with MONSTERCORE. Clients that validate the previous greeting need updating.
+startup. The original profile remains untouched.
 
 <img width="1196" height="809" alt="Screenshot 2026-12-16 002426" src="https://github.com/user-attachments/assets/4ff70684-aa28-41b9-a2e6-c22b372beccc" />
 
@@ -58,8 +61,9 @@ disconnects only that connection, regardless of the selection in Services.
 
 On **Logs**, choose a server from **All logs** to narrow the view. This filter
 is independent of the server selected under Services. Combine it with a log
-level and search text. **Copy** uses the selection or all visible entries.
-**Export** and **Clear** use all visible entries. Clearing the view preserves
+level and search text. **Copy** uses the selection or all visible entries
+except live-only messages. **Export** skips live-only messages. **Clear**
+removes all visible entries. Clearing the view preserves
 hidden entries and files on disk.
 
 Additional profiles live in `%LOCALAPPDATA%\MonsterCore\Services`. Stop an
@@ -96,6 +100,10 @@ SHA-256 checksums and runs the bundled quick suite before archiving.
 
 ## Extended stability test
 
+For a development checkout, build Release and open
+`MonsterCore.Tests/bin/Release/net10.0/Run-Extended-Test.cmd`.
+The build copies the script next to the test executable.
+
 Run Run-Extended-Test.cmd in the extracted package for a 30-minute run and a
 timestamped text report in %TEMP%. For another duration, use
 `dotnet run --project MonsterCore.Tests -c Release -- --soak 60` (minutes).
@@ -104,7 +112,12 @@ No running server is needed. The test binds an ephemeral loopback port.
 - Twelve simulated sessions stay open while four others connect, exchange
   data and close per cycle. Counts, byte totals and shutdown are checked.
 - When loopback is allowed, four TCP clients send data. One reconnects
-  every ten cycles. A SKIP line identifies missing live TCP coverage.
+  every ten cycles. If Windows blocks loopback, the runner continues the other
+  checks, prints INCOMPLETE and returns exit code 2.
+- Every 30 seconds, a separate in-memory TLS check authenticates test clients,
+  sends an encrypted message, revokes and restores access, and reconnects.
+  It checks logging levels, exports and live-only privacy using temporary files.
+  Look for both the TLS rounds and live TCP bytes in the final PASS lines.
 - The runner samples its own occupied managed heap, process working set and
   handle count every 30 seconds, then tests 100 listener restarts. Managed
   bytes are heap size minus fragmentation from the same completed full GC.
@@ -169,6 +182,102 @@ Saving new network defaults leaves connected clients online until restart.
 Overview changes to the port, limit and idle timeout are temporary. Editing
 the name or description preserves those temporary settings.
 
+### Security dashboard and client identities
+
+Open **Security** to see live authenticated and plain TCP sessions. Pick one
+service or view all services. TLS failures and IP or rate-limit denials count
+events since launch for the listed services, including earlier runs. Hover
+over the denial count for the breakdown. **Security logs** opens matching
+events in Logs.
+
+Select a configured certificate, enter a display name and choose **Save name**.
+A blank name uses the first 12 digits of the fingerprint. Names apply to one
+service. Always check the full SHA-256 fingerprint before changing access.
+The **Clients** page shows the name, negotiated transport and authentication
+status. Search by name or fingerprint, or select **Manage identity** to open
+that certificate in Security. Plain TCP connections have no verified identity.
+
+**Revoke access** disconnects all matching sessions on this service and
+blocks new ones immediately. **Restore access** allows new connections
+subject to the configured TLS and address checks. No restart is required for
+these actions. Removing a certificate from Network deletes its identity and
+revocation history. Adding it again grants access. New pins on a running
+service require a restart.
+
+The dashboard records the last successful authentication time and client
+certificate expiry after a connection. It warns when an observed certificate
+has expired or expires within seven days. Timestamps are saved with the
+service profile about every 15 seconds and at normal shutdown. Backups can
+include names, fingerprints and connection history. Keep them private.
+
+### IP access and security events
+
+In **Services > Configure > Network**, leave **Allow only** empty to accept
+any source that is not blocked, or enter exact IPv4 addresses and networks
+such as `192.168.1.0/24`. Separate entries with commas. **Block** always
+takes priority. Both lists apply to plain TCP and mutual TLS. If you test
+locally with an allowlist, include `127.0.0.1`. Save and restart to apply changes.
+
+Under **Logs**, select **Security** to see the transport mode, authenticated
+clients, failed handshakes, address denials and throttling. Successful handshakes
+log the first 12 hex digits of the client's certificate fingerprint. The existing
+log level, retention and server filters apply. Use Information level to see successes.
+
+Each service allows five failed TLS handshakes per source IP in a rolling
+60-second window by default. Choose 1 to 100. Later connections from that IP
+are denied until a failure ages out. Clients sharing an IP share this budget.
+Existing sessions stay connected. Restarting clears the history. If all 4,096
+source slots are occupied by recent failures, new sources can be temporarily
+denied. This limit does not apply to plain TCP.
+
+### Test mutual TLS on this PC
+
+1. Open a test service in **Services > Configure > Network**. Enable **Require
+   mutual TLS**, select **Create local test pair** and review the confirmation.
+2. MonsterCore creates two 30-day self-signed certificates with private keys
+   in **Current User > Personal** and fills the draft. No trusted roots are added.
+   Keep **Local test trust** selected and the address set to **This PC only**.
+   Save and start or restart. Note the server fingerprint prefix.
+3. Open the test client, choose **Refresh**, then select the **Local pair**
+   with the matching server prefix. Enter the service port and connect.
+   Check for the 1.3.0 greeting and the authentication event in **Logs**.
+
+Local test trust uses only the selected certificates on 127.0.0.1. There is no
+issuer revocation check for these self-signed test certificates. Replace the
+pair before it expires. Creating a pair updates the Windows Personal store
+immediately, even if you cancel the draft. Once unused, remove the matching
+MonsterCore local certificates in `certmgr.msc` under Personal > Certificates.
+
+### Mutual TLS with Windows trust
+
+Existing services and new drafts use plain TCP until you enable mutual TLS.
+Plain TCP provides no authentication or encryption. Use loopback for local testing.
+
+1. Obtain separate server and client certificates from a trusted issuer. Use
+   server authentication and client authentication certificates respectively.
+   The server certificate must cover the DNS name or IP the client verifies.
+   Each endpoint needs its own certificate and private key in the running
+   Windows user's Personal store. Both machines must trust the relevant issuer
+   and be able to check revocation. A fingerprint alone does not establish trust.
+2. Get the SHA-256 fingerprint of each public certificate from a trusted source.
+   For a DER-encoded .cer file, use `Get-FileHash -Algorithm SHA256 .\certificate.cer`.
+   Use the 64 hex digits without separators. Keep private keys on their own machines.
+3. Choose **Services → Configure → Network → Require mutual TLS**.
+   Select the server certificate or enter its fingerprint. Add 1 to 64 client
+   fingerprints, one per line. Use **Add** for locally installed certificates.
+   Use **Security > Revoke access** to block a client. Keep **Local test trust** off. Save and
+   restart the service. Check **Live vs saved** for the active transport.
+   An existing plain listener stays plain until restarted.
+4. In the test client, enter the IP and port, select **Mutual TLS**, enter the
+   client fingerprint and the server name on its certificate. Leave the name
+   empty to verify the IP. Connect and check for the encrypted greeting.
+
+Pending handshakes reserve a client slot for up to ten seconds. Only authenticated
+clients enter the connected list. Failed handshakes count as rejections and
+receive no greeting. There is no fallback to plain TCP. Update fingerprints
+and restart the service when replacing certificates. Profiles store fingerprints
+only for certificate identity. Older versions cannot load profiles with mutual TLS or IP rules enabled.
+
 ### Automatic recovery
 
 Open **Services → Configure → Recovery** for each TCP service you want to
@@ -181,8 +290,9 @@ is three retries, ten seconds apart. Choose 1–10 retries and a delay of
   A failed restart that leaves the old listener running does not trigger recovery.
 - Three consecutive listener accept failures cause MonsterCore to stop and drain
   the failed listener. A normal client disconnect does not count. Recovery uses
-  the last attempted session settings, including temporary limits. Clients must
-  reconnect. Unrelated services continue running.
+  the complete last attempted session, including temporary limits, TLS and IP
+  rules. Pending network edits wait for a manual restart. The current service
+  name and certificate revocations still apply. Clients must reconnect.
 - **Services** shows the countdown. **Logs** records the failure, attempts and
   outcome. **Cancel retry**, **Stop All** and closing MonsterCore cancel pending
   retries. **Start All** skips waiting services. Changing network or recovery
@@ -196,6 +306,10 @@ Profiles with recovery enabled include a new JSON field. Disable recovery
 and save before opening those profiles with version 1.1.0.
 
 ### Sidebar Settings
+
+If another instance changed a profile, a stale save or deletion is rejected.
+Reopen MonsterCore to reload the newer file. Running instances do not automatically
+share live access decisions. Use one instance to manage a given profile.
 
 Application preferences and the primary TCP profile still share
 `%LOCALAPPDATA%\MonsterCore\settings.json`. **Export backup** includes the
@@ -245,11 +359,32 @@ Launch MonsterCore.App and choose Services, select a server and click Start. In 
 `dotnet run --project MonsterCore.TestClient`. Connect to 127.0.0.1 on port 42000.
 Choose 1 to 10 clients on loopback, or one client for another IP. The client
 shows combined session totals and individual connection events. Each connection
-receives MONSTERCORE/1.2.0 plus LF (18 bytes). Send to all writes UTF-8 plus LF
+receives MONSTERCORE/1.3.0 plus LF (18 bytes). Send to all writes UTF-8 plus LF
 to every active connection. Check Received on the server after a second.
-The server counts incoming data without echoing or saving it. Disconnect Selected
+The server counts incoming bytes without echoing them. Message logging is off by default. Disconnect Selected
 on the server closes one client. Disconnect on the test client closes all.
 Client event history is in memory only (500 entries).
+
+## Log Message Contents
+
+In **Settings > Logging**, enable **Log Message Contents** and save. This
+applies to all services and connected clients immediately. In **Logs**, turn
+off **Security** and choose **All levels** or **Information**. Send a new
+message from the test client and look for `[Received] [client ID]`.
+Received messages use Information level. Higher minimum levels suppress them
+unless Debug overrides the level. Debug alone never enables message logging.
+
+Live-only messages stay out of daily files, reports and bulk clipboard copies.
+You can explicitly select and copy them. Switching capture off clears live-only
+entries. **Include message contents in log files and exports** applies only to
+new messages. Previously saved files remain on disk. TLS messages appear as
+decrypted text, so avoid capturing credentials or other private information.
+
+The server reads nonempty UTF-8 lines ending in LF or CRLF, plus any final
+text when the peer closes cleanly. It escapes control characters and replaces
+invalid UTF-8, null-containing lines and lines over 2,048 bytes with notices.
+Changing modes discards an unfinished line. Importing a backup leaves message
+capture off until explicitly enabled.
 
 ## Server diagnostics
 
@@ -258,8 +393,8 @@ By default files dated more than 14 days ago are removed on the first write of t
 Move logs you want to keep before cleaning build output. If file logging fails,
 look for a warning in the log panel. Debug adds Debug and Trace for this run.
 Select an exact level or search by text or short client ID. Copy uses selected
-rows or all matching rows. Clear removes visible entries from memory only.
-Export writes visible events from the most recent 1,000 entries.
+rows or all matching rows except live-only messages. Clear removes visible entries from memory only.
+Export writes visible events from the most recent 1,000 entries, excluding live-only messages.
 Review IP addresses, paths and exceptions before sharing a report.
 
 ## Basic network test
@@ -277,7 +412,7 @@ $reader.ReadLine()
 Expected response:
 
 ```text
-MONSTERCORE/1.2.0
+MONSTERCORE/1.3.0
 ```
 
 Keep `$client` open and the UI should show one active connection. Close it with:
@@ -288,5 +423,5 @@ $client.Close()
 
 ## Important
 
-This first build is a local TCP host foundation. It does **not** yet configure Windows Firewall, router port mappings, authentication, TLS, or internet-facing access. Those will be added deliberately after the local host is stable.
+MonsterCore does not configure Windows Firewall or router port mappings. Keep development listeners on trusted networks. Mutual TLS authenticates TCP clients and does not add a password to the desktop app.
 

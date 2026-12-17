@@ -4,6 +4,27 @@
 
 No changes yet.
 
+## [1.3.0](https://github.com/Monsterbotd/MonsterCore/releases/tag/1.3.0)
+
+### Security and authentication
+
+- Security shows active TLS and plain sessions, failed handshakes, address denials and client certificate expiry warnings by service.
+- Name certificates, see last connections and revoke or restore access in Security. Revoking a certificate disconnects its sessions immediately on that service.
+- Clients displays the negotiated protocol, authentication status and searchable identity.
+- Settings > Logging can display incoming UTF-8 messages in Logs. File and report inclusion is a separate opt-in. Both options default to off.
+- Services can require mutual TLS with up to 64 authorized client certificates. Existing profiles keep plain TCP.
+- Select certificates from the current user's Windows Personal store or generate a 30-day pair for loopback tests.
+- Per-service IPv4 allowlists and blocklists apply before the greeting. TLS listeners limit failed handshakes by source IP.
+- Use the Security filter in Logs to review authentication and access decisions.
+
+### Compatibility and fixes
+
+- TCP clients that validate the greeting must accept `MONSTERCORE/1.3.0` followed by a newline.
+- Stale profile saves and deletions now stop before overwriting another instance's changes.
+- Recovery retains the previous session's TLS and IP rules. Message contents follow the Information logging threshold.
+- The extended test repeats TLS, revocation, reconnect and logging checks and reports missing live TCP coverage with exit code 2.
+- Selected rows in Security, Clients, Services and Logs now use dark teal. Status text stays readable on selection, and zero security counts use a neutral color.
+
 ## [1.2.0](https://github.com/Monsterbotd/MonsterCore/releases/tag/1.2.0)
 
 ### Changes

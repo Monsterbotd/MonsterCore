@@ -29,9 +29,16 @@ public partial class SettingsWindow : Window
         Retention.Text = s.RetentionDays.ToString();
         Folder.Text = s.LogFolder;
         Debug.IsChecked = s.DebugMode;
+        Contents.IsChecked = s.LogMessageContents;
+        SaveContents.IsChecked = s.SaveMessageContents;
         Tray.IsChecked = s.MinimizeToTray;
         Minimized.IsChecked = s.StartMinimized;
         Confirm.IsChecked = s.ConfirmExit;
+    }
+
+    private void ContentsOff(object sender, RoutedEventArgs e)
+    {
+        if (SaveContents != null) SaveContents.IsChecked = false;
     }
 
     private ServerSettings Draft()
@@ -40,6 +47,8 @@ public partial class SettingsWindow : Window
             throw new InvalidDataException("Use a whole number for log retention.");
         var s = _store.Current with
         {
+            LogMessageContents = Contents.IsChecked == true,
+            SaveMessageContents = Contents.IsChecked == true && SaveContents.IsChecked == true,
             MinimumLevel = (LogLevel)Minimum.SelectedItem,
             RetentionDays = days, LogFolder = Folder.Text.Trim(), DebugMode = Debug.IsChecked == true,
             MinimizeToTray = Tray.IsChecked == true, StartMinimized = Minimized.IsChecked == true,
@@ -68,8 +77,9 @@ public partial class SettingsWindow : Window
         var picker = new OpenFileDialog { Filter = "Server settings|*.json" };
         if (picker.ShowDialog(this) != true) return;
         var imported = SettingsStore.Read(picker.FileName);
-        Populate(imported);
-        Hint.Text = "Imported app and logging preferences only. Review the log folder and retention before saving. Service settings are unchanged.";
+        // A backup must not silently enable recording on this machine.
+        Populate(imported with { LogMessageContents = false, SaveMessageContents = false });
+        Hint.Text = "Imported preferences. Message logging is off. Review the logging options before saving.";
     });
 
     private void ExportClick(object sender, RoutedEventArgs e) => Run(() =>
