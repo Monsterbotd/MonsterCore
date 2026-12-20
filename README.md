@@ -2,7 +2,7 @@
 
 [Changelog](CHANGELOG.md) · [Download the latest release](https://github.com/Monsterbotd/MonsterCore/releases/latest)
 
-<img width="1024" height="1024" alt="MonsterCore_icon_2" src="https://github.com/user-attachments/assets/80162104-2f94-45df-ac52-2975c2ce840a" />
+<img width="100" height="100" alt="MonsterCore_icon_2" src="https://github.com/user-attachments/assets/80162104-2f94-45df-ac52-2975c2ce840a" />
 
 Windows server-hosting foundation built with C#, WPF, .NET 10, the .NET Generic Host, and an asynchronous TCP listener.
 
