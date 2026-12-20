@@ -2,6 +2,8 @@
 
 [Changelog](CHANGELOG.md) · [Download the latest release](https://github.com/Monsterbotd/MonsterCore/releases/latest)
 
+<img width="1024" height="1024" alt="MonsterCore_icon_2" src="https://github.com/user-attachments/assets/80162104-2f94-45df-ac52-2975c2ce840a" />
+
 Windows server-hosting foundation built with C#, WPF, .NET 10, the .NET Generic Host, and an asynchronous TCP listener.
 
 TCP is the only built-in service. This development build adds hosting modes
@@ -15,9 +17,7 @@ Open MonsterCore.sln or run setup.ps1 from the repository root.
 The first launch imports existing ServerHost preferences, including automatic
 startup. The original profile remains untouched.
 
-<img width="1196" height="809" alt="Screenshot 2026-12-16 002426" src="https://github.com/user-attachments/assets/4ff70684-aa28-41b9-a2e6-c22b372beccc" />
-
-<img width="1196" height="809" alt="Screenshot 2026-12-16 002438" src="https://github.com/user-attachments/assets/5204017c-511a-4ba5-a8a1-da786a24ff88" />
+<img width="899" height="608" alt="Screenshot 2026-12-20 005036" src="https://github.com/user-attachments/assets/5b865a50-e20d-4d75-8e34-4b358b6d74af" />
 
 
 ## Dashboard
