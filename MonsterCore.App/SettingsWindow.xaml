@@ -2,25 +2,26 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Title="MonsterCore settings" WindowStartupLocation="CenterOwner" Width="660" Height="600"
- MinWidth="630" MinHeight="565" Background="#101929" Foreground="#E8F1FF" FontSize="14">
+ MinWidth="630" MinHeight="565" Style="{StaticResource GraphiteWindow}">
  <DockPanel Margin="22">
   <StackPanel DockPanel.Dock="Top" Margin="0,0,0,14">
    <TextBlock FontSize="24" FontWeight="SemiBold" Text="Application settings"/>
    <TextBlock x:Name="Hint" Margin="0,5,0,0" TextWrapping="Wrap"/>
   </StackPanel>
   <StackPanel DockPanel.Dock="Bottom">
-   <TextBlock x:Name="Location" TextWrapping="Wrap" FontSize="12" Foreground="#ADC0D7" Margin="0,10"/>
+   <TextBlock x:Name="Location" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource UiMuted}" Margin="0,10"/>
    <DockPanel LastChildFill="False">
     <StackPanel Orientation="Horizontal">
      <Button Content="Import" ToolTip="Import application and logging preferences only" Click="ImportClick"/>
      <Button Content="Export backup" ToolTip="Includes the primary TCP profile and application preferences" Click="ExportClick"/>
      <Button Content="Defaults" Click="DefaultsClick"/>
     </StackPanel>
-    <Button x:Name="SaveButton" DockPanel.Dock="Right" IsDefault="True" Content="Save" Click="SaveClick" Background="#194976" Foreground="White" Margin="0"/>
+    <Button x:Name="SaveButton" DockPanel.Dock="Right" IsDefault="True" Content="Save" Click="SaveClick"
+            Style="{StaticResource GraphitePrimaryButton}" Margin="0"/>
     <Button DockPanel.Dock="Right" Content="Cancel" IsCancel="True"/>
    </DockPanel>
   </StackPanel>
-  <TabControl>
+  <TabControl Style="{StaticResource GraphiteTabs}">
    <TabItem Header="Logging">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="18">
@@ -30,15 +31,15 @@
      </UniformGrid>
      <CheckBox x:Name="Debug" Content="Debug mode (include all levels, including Trace)" Margin="0,18"/>
      <CheckBox x:Name="Contents" Content="Log Message Contents" Unchecked="ContentsOff" FontWeight="SemiBold"/>
-     <TextBlock Text="Show incoming UTF-8 lines from all services in Logs, including decrypted TLS messages. Messages can contain private information." Foreground="#F6C77A" TextWrapping="Wrap" Margin="24,4,0,8"/>
+     <TextBlock Text="Show incoming UTF-8 lines from all services in Logs, including decrypted TLS messages. Messages can contain private information." Foreground="{StaticResource UiCaution}" TextWrapping="Wrap" Margin="24,4,0,8"/>
      <CheckBox x:Name="SaveContents" Content="Include message contents in log files and exports" IsEnabled="{Binding IsChecked, ElementName=Contents}" Margin="24,0,0,4"/>
-     <TextBlock Text="Leave unchecked for live viewing only. Changes apply immediately after Save." Foreground="#ADC0D7" TextWrapping="Wrap" Margin="48,0,0,16"/>
+     <TextBlock Text="Leave unchecked for live viewing only. Changes apply immediately after Save." Foreground="{StaticResource UiMuted}" TextWrapping="Wrap" Margin="48,0,0,16"/>
      <TextBlock Text="Log folder" Margin="0,0,0,4"/>
      <DockPanel>
       <Button DockPanel.Dock="Right" Content="Browse" Margin="8,0,0,0" Click="BrowseClick"/>
       <TextBox x:Name="Folder"/>
      </DockPanel>
-     <TextBlock Text="Cleanup removes dated MonsterCore logs older than the retention period in this folder." TextWrapping="Wrap" Foreground="#ADC0D7" Margin="0,10"/>
+     <TextBlock Text="Cleanup removes dated MonsterCore logs older than the retention period in this folder." TextWrapping="Wrap" Foreground="{StaticResource UiMuted}" Margin="0,10"/>
     </StackPanel>
     </ScrollViewer>
    </TabItem>
@@ -47,7 +48,7 @@
      <CheckBox Margin="0,6" x:Name="Tray" Content="Minimize to the system tray"/>
      <CheckBox Margin="0,6" x:Name="Minimized" Content="Start minimized"/>
      <CheckBox x:Name="Confirm" Content="Ask before closing while the server is running"/>
-     <TextBlock Text="Double-click the tray icon to restore the window. Closing the window stops the server." TextWrapping="Wrap" Foreground="#ADC0D7" Margin="0,14"/>
+     <TextBlock Text="Double-click the tray icon to restore the window. Closing the window stops the server." TextWrapping="Wrap" Foreground="{StaticResource UiMuted}" Margin="0,14"/>
     </StackPanel>
    </TabItem>
   </TabControl>

@@ -42,8 +42,9 @@ public partial class ServiceWizard : Window
         Network.Visibility = step == Step.Network ? Visibility.Visible : Visibility.Collapsed;
         Review.Visibility = step == Step.Review ? Visibility.Visible : Visibility.Collapsed;
         Back.Visibility = step == Step.Details ? Visibility.Collapsed : Visibility.Visible;
-        NetworkBar.Background = step >= Step.Network ? Progress.Foreground : Brushes.DarkSlateGray;
-        ReviewBar.Background = step == Step.Review ? Progress.Foreground : Brushes.DarkSlateGray;
+        var inactive = (Brush)FindResource("UiDivider");
+        NetworkBar.Background = step >= Step.Network ? Progress.Foreground : inactive;
+        ReviewBar.Background = step == Step.Review ? Progress.Foreground : inactive;
         Next.Content = step switch { Step.Details => "Next", Step.Network => "Review", _ => "Create" };
         Scroller.ScrollToTop();
         if (step == Step.Details) ServiceName.Focus();

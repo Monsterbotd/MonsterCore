@@ -25,6 +25,11 @@ public partial class MainWindow : Window
     private readonly ServiceManager _services;
     private readonly ObservableCollection<ClientRow> _connections = new();
     private readonly DispatcherTimer _uiTimer;
+    private const string MascotBlinkClip = "MonsterCore_icon_blink.gif";
+    private const int MascotBlinkInterval = 10_000;
+    private MascotAnimator? _mascot;
+    private int _lastMascotRunning = -1;
+    private long _nextMascotBlink = Environment.TickCount64 + MascotBlinkInterval;
 
     private readonly DiagnosticLog _log;
     private readonly ILogger<MainWindow> _logger;
@@ -44,6 +49,7 @@ public partial class MainWindow : Window
         _log = log;
         _logger = logger;
         InitializeComponent();
+        _mascot = new(MascotIcon);
         _services = services;
         var version = typeof(MainWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         VersionText.Text = $"MonsterCore    v{version?.Split('+')[0]}";
@@ -255,6 +261,13 @@ public partial class MainWindow : Window
 
     private async void StartStopButton_Click(object sender, RoutedEventArgs e) => await ToggleServerAsync();
 
+    private async void ToggleServiceRow(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: ServiceRow row }) return;
+        ServiceList.SelectedItem = row;
+        await ToggleServerAsync();
+    }
+
     private async void StartAllClick(object sender, RoutedEventArgs e) => await RunAllAsync(ServerAction.Start);
     private async void StopAllClick(object sender, RoutedEventArgs e) => await RunAllAsync(ServerAction.Stop);
     private async void RestartAllClick(object sender, RoutedEventArgs e) => await RunAllAsync(ServerAction.Restart);
@@ -280,7 +293,7 @@ public partial class MainWindow : Window
 
     private void SetBusy(bool busy)
     {
-        StartStopButton.IsEnabled = SettingsButton.IsEnabled = ServiceToggle.IsEnabled = !busy;
+        StartStopButton.IsEnabled = SettingsButton.IsEnabled = !busy;
         RefreshStatus();
     }
 
@@ -387,12 +400,15 @@ public partial class MainWindow : Window
         RefreshStatus();
     }
 
-    private void ClientSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ClientSelectionChanged(object sender, SelectionChangedEventArgs e) => RefreshClientTarget();
+
+    private void RefreshClientTarget()
     {
         var row = ConnectionsGrid.SelectedItem as ClientRow;
         DisconnectButton.IsEnabled = row != null;
         ManageIdentity.IsEnabled = row?.Fingerprint != null;
-        ClientTarget.Text = row == null ? "" : $"{row.RemoteEndPoint}  →  {row.ServerName} (port {row.Port})";
+        ClientTarget.Text = row == null ? "Select a connection to manage it."
+            : $"{row.RemoteEndPoint}  →  {row.ServerName} (port {row.Port})";
         ClientTarget.ToolTip = ClientTarget.Text;
     }
 
@@ -422,7 +438,7 @@ public partial class MainWindow : Window
 
     private void UpdateServerFilter()
     {
-        Populate(ServerFilter, "All logs");
+        Populate(ServerFilter, "All servers");
         Populate(ClientServerFilter, "All servers");
         Populate(SecurityService, "All services");
 
@@ -450,6 +466,7 @@ public partial class MainWindow : Window
             entries = entries.Where(entry => entry.Message.StartsWith("[Security] ", StringComparison.Ordinal)).ToArray();
         LogCount.Text = $"{entries.Length} visible" + (!AppSettings.LogMessageContents ? "" :
             AppSettings.SaveMessageContents ? "  |  Messages saved" : "  |  Messages live only");
+        EmptyLogs.Visibility = entries.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var selected = LogList.SelectedItems.Cast<LogEntry>().ToArray();
         LogList.ItemsSource = entries;
         foreach (var item in selected.Intersect(entries)) LogList.SelectedItems.Add(item);
@@ -510,18 +527,21 @@ public partial class MainWindow : Window
         var single = all ? Visibility.Collapsed : Visibility.Visible;
         Dashboard.Visibility = all || overview || performance ? Visibility.Visible : Visibility.Collapsed;
         Totals.Visibility = all || overview ? Visibility.Visible : Visibility.Collapsed;
-        ServicePicker.Visibility = overview || HostingNav.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        if (overview) HostScope.Text = "Session controls";
+        PerformanceTotals.Visibility = performance ? Visibility.Visible : Visibility.Collapsed;
+        CPUValue.Visibility = RAMValue.Visibility = InValue.Visibility = OutValue.Visibility =
+            performance ? Visibility.Collapsed : Visibility.Visible;
+        ServicePicker.Visibility = overview || performance || HostingNav.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (overview || performance) HostScope.Text = "";
         ControlsPanel.Visibility = overview ? Visibility.Visible : Visibility.Collapsed;
         Range.Visibility = all || performance ? Visibility.Visible : Visibility.Collapsed;
         RunningCard.Visibility = HealthPanel.Visibility = CombinedChart.Visibility = shared;
         UptimeCard.Visibility = NetworkChart.Visibility = single;
         ManageServers.Visibility = DashboardSubtitle.Visibility = GlobalPage ? Visibility.Visible : Visibility.Collapsed;
-        SelectedHeading.Visibility = SelectedAddress.Visibility = StartStopButton.Visibility =
-            GlobalPage ? Visibility.Collapsed : Visibility.Visible;
+        SelectedHeading.Visibility = SelectedAddress.Visibility = GlobalPage ? Visibility.Collapsed : Visibility.Visible;
+        StartStopButton.Visibility = GlobalPage || ServicesNav.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
         DashboardSubtitle.Text = all ? "All TCP servers   /   Totals since MonsterCore opened" : SecurityNav.IsChecked == true ? "Access and client identities" : "Live TCP connections across servers";
         ClientsCard.Margin = new Thickness(all ? 6 : 0, 0, 6, 0);
-        TrafficHeading.Text = all ? "Combined network traffic" : "Network traffic";
+        TrafficHeading.Text = all ? "Combined network traffic" : performance ? "Selected server traffic" : "Network traffic";
         UpdateTitle();
     }
 
@@ -541,6 +561,7 @@ public partial class MainWindow : Window
         RefreshStatus();
         if (selected == LogsNav) RefreshLog();
         if (selected != ClientsNav) ConnectionsGrid.SelectedItem = null;
+        if (_mascot is { CanPlayNavigation: true } && IsActive) PlayMascot("MonsterCore_icon_look.gif");
     }
 
     private void RangeChanged(object sender, SelectionChangedEventArgs e)
@@ -566,7 +587,7 @@ public partial class MainWindow : Window
     {
         var stats = _serverManager.Statistics;
         StatsText.Text = PerformanceNav.IsChecked == true
-            ? "MonsterCore process and TCP traffic   /   Hover over a graph to inspect a sample"
+            ? "CPU and memory cover the MonsterCore app. Traffic is for the selected server."
             : $"Last 60 seconds     /     Accepted {stats.Total}      Peak {stats.Peak}      Rejected {stats.Rejected}";
     }
 
@@ -614,8 +635,15 @@ public partial class MainWindow : Window
         }
         ReceivedTotal.Text = ClientRow.FormatBytes(Aggregate ? snapshot.Totals.Received : stats.Received);
         SentTotal.Text = ClientRow.FormatBytes(Aggregate ? snapshot.Totals.Sent : stats.Sent);
-        InValue.Text = $"Received  {HistoryChart.Rate(Aggregate ? _combinedRate.Received : _rxRate)}";
-        OutValue.Text = $"Sent  {HistoryChart.Rate(Aggregate ? _combinedRate.Sent : _txRate)}";
+        var receiveRate = HistoryChart.Rate(Aggregate ? _combinedRate.Received : _rxRate);
+        var sendRate = HistoryChart.Rate(Aggregate ? _combinedRate.Sent : _txRate);
+        InValue.Text = $"Received  {receiveRate}";
+        OutValue.Text = $"Sent  {sendRate}";
+        if (PerformanceNav.IsChecked == true)
+        {
+            PerformanceReceived.Text = receiveRate;
+            PerformanceSent.Text = sendRate;
+        }
         if (sample) NetworkChart.Add(time, _rxRate, _txRate);
         if (Aggregate) ShowDashboard(snapshot);
         else ShowStatistics();
@@ -625,8 +653,9 @@ public partial class MainWindow : Window
     {
         StatusText.Text = _profiles.All.Any(p => p.Recovery.Waiting) ? "Recovering" : snapshot.Running == 0 ? "All stopped"
             : snapshot.Running == snapshot.Servers ? "All running" : "Partially running";
-        StatusDot.Fill = snapshot.Running == 0 ? Brushes.LightSlateGray
-            : snapshot.Running == snapshot.Servers ? Brushes.MediumAquamarine : Brushes.LightSkyBlue;
+        StatusDot.Fill = (Brush)FindResource(StatusText.Text == "Recovering" ? "StatusCaution"
+            : snapshot.Running == 0 ? "UiMuted"
+            : snapshot.Running == snapshot.Servers ? "StatusGood" : "StatusCaution");
     }
 
     private void ShowDashboard(DashboardSnapshot snapshot)
@@ -648,8 +677,8 @@ public partial class MainWindow : Window
         if (snapshot.PendingRestarts > 0) issues.Add($"{snapshot.PendingRestarts} pending restart");
         HealthText.Text = issues.Count > 0 ? string.Join("  ·  ", issues)
             : snapshot.Running == 0 ? "Idle" : "No issues detected";
-        HealthText.Foreground = issues.Count > 0 ? Brushes.LightSalmon
-            : snapshot.Running == 0 ? Brushes.LightSlateGray : Brushes.MediumAquamarine;
+        HealthText.Foreground = (Brush)FindResource(issues.Count > 0 ? "StatusError"
+            : snapshot.Running == 0 ? "UiMuted" : "StatusGood");
         HealthText.ToolTip = issues.Count == 0 ? "Checks startup, profile loading, client limits, pending changes and logging."
             : string.Join(Environment.NewLine, issues
                 .Concat(_profiles.All.Where(p => p.StartError != null).Select(p => $"{p.Store.Current.Name}: {p.StartError}"))
@@ -671,8 +700,6 @@ public partial class MainWindow : Window
         RemoveButton.IsEnabled = !running && !recovery.Waiting && _selected != _profiles.Primary && StartStopButton.IsEnabled;
         ServiceState.Text = ServiceStatus(_selected);
         ServiceState.Foreground = ServiceTint(_selected);
-        ServiceToggle.Content = recovery.Waiting ? "Cancel retry" : running ? "Stop" : "Start";
-        ServiceToggle.Background = StartStopButton.Background;
         RestartButton.IsEnabled = running && StartStopButton.IsEnabled;
         ServiceEndpoint.Text = $"{active?.Address ?? _store.Current.Address}:{active?.Port.ToString() ?? PortTextBox.Text}";
         ServiceClients.Text = $"{_serverManager.ConnectionCount} / {active?.MaxClients.ToString() ?? LimitBox.Text}";
@@ -697,10 +724,11 @@ public partial class MainWindow : Window
         bool waiting = _selected.Recovery.Waiting;
         StatusText.Text = waiting ? "Recovering" : running ? "Online" : "Offline";
         StatusDot.Fill = ServiceTint(_selected);
-        StartStopButton.Background = running || waiting ? Brushes.LightSalmon : Brushes.YellowGreen;
+        StartStopButton.Background = (Brush)FindResource(running || waiting ? "StatusError" : "UiGreen");
         StartStopButton.Content = waiting ? "Cancel retry" : running ? "Stop Server" : "Start Server";
         PortTextBox.IsEnabled = LimitBox.IsEnabled = IdleBox.IsEnabled = !running && !waiting && StartStopButton.IsEnabled;
         var snapshot = _profiles.Dashboard();
+        RefreshMascot(snapshot);
         if (GlobalPage) ShowGlobalStatus(snapshot);
         RefreshService(snapshot.Running);
         RefreshMetrics(running, snapshot);
@@ -719,6 +747,33 @@ public partial class MainWindow : Window
         if (ClientsPage.IsVisible) RefreshConnections();
         if (SecurityPage.IsVisible) RefreshSecurity();
         if (HostingPage.IsVisible) RefreshHosting();
+    }
+
+    private void PreviewMascot(object sender, RoutedEventArgs e) => PlayMascot("MonsterCore_Icon_all.gif");
+
+    private void RefreshMascot(DashboardSnapshot snapshot)
+    {
+        if (_mascot == null || _closing) return;
+        _mascot.SetFailed(snapshot.FailedStarts > 0);
+        bool listenersChanged = _lastMascotRunning >= 0 && _lastMascotRunning != snapshot.Running;
+        _lastMascotRunning = snapshot.Running;
+        long now = Environment.TickCount64;
+        bool blinkDue = now >= _nextMascotBlink;
+        if (blinkDue) _nextMascotBlink = now + MascotBlinkInterval - (now - _nextMascotBlink) % MascotBlinkInterval;
+        if (!IsActive || snapshot.FailedStarts > 0) return;
+        if (listenersChanged) PlayMascot("MonsterCore_icon_lights.gif");
+        else if (blinkDue && !_mascot.IsPlaying) PlayMascot(MascotBlinkClip);
+    }
+
+    private async void PlayMascot(string file)
+    {
+        if (_mascot == null || _closing) return;
+        try { await _mascot.PlayAsync(file, file == MascotBlinkClip); }
+        catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException or System.Runtime.InteropServices.ExternalException)
+        {
+            _mascot = null;
+            _logger.LogWarning(ex, "MonsterCore icon animation unavailable");
+        }
     }
 
     private void RefreshConnections()
@@ -743,6 +798,7 @@ public partial class MainWindow : Window
             else _connections.RemoveAt(i);
         }
         foreach (var client in latest.Values) _connections.Add(new ClientRow(client));
+        if (ConnectionsGrid.SelectedItem != null) RefreshClientTarget();
     }
 
     private long _nextHistorySave;
@@ -761,6 +817,7 @@ public partial class MainWindow : Window
                 "Close MonsterCore", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
         _closing = true;
+        _mascot?.Stop();
         _tray?.Dispose();
         IsEnabled = false;
         _uiTimer.Stop();
@@ -779,7 +836,7 @@ public partial class MainWindow : Window
         : profile.Server.IsRunning ? "Running" : profile.StartError != null ? "Failed" : "Stopped";
 
     private Brush ServiceTint(TcpProfile profile) => (Brush)FindResource(profile.Recovery.Waiting ? "StatusCaution"
-        : profile.Server.IsRunning ? "StatusGood" : profile.StartError != null ? "StatusError" : "StatusNeutral");
+        : profile.Server.IsRunning ? "StatusGood" : profile.StartError != null ? "StatusError" : "UiMuted");
 
     private sealed class ServiceRow(TcpProfile profile, MainWindow window) : INotifyPropertyChanged
     {
@@ -790,6 +847,10 @@ public partial class MainWindow : Window
         public string Clients => profile.Server.ConnectionCount == 1 ? "1 client" : $"{profile.Server.ConnectionCount} clients";
         public string State => ServiceStatus(profile);
         public Brush Tint => window.ServiceTint(profile);
+        public string ActionLabel => profile.Recovery.Waiting ? "Cancel retry" : profile.Server.IsRunning ? "Stop" : "Start";
+        public string ActionName => $"{ActionLabel} {Name}";
+        public Brush ActionTint => (Brush)window.FindResource(profile.Recovery.Waiting ? "StatusCaution"
+            : profile.Server.IsRunning ? "StatusError" : "UiGreen");
         public event PropertyChangedEventHandler? PropertyChanged;
         public void Refresh() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
     }

@@ -3,20 +3,15 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:MonsterCore.App"
  Title="MonsterCore" Width="1210" Height="816" MinWidth="1010" MinHeight="700"
- Background="#0D1320" Foreground="#F1F5FD" FontSize="14" FontFamily="Segoe UI" WindowStartupLocation="CenterScreen">
+ Style="{StaticResource GraphiteWindow}" WindowStartupLocation="CenterScreen">
  <Window.Resources>
-  <SolidColorBrush x:Key="RowSelected" Color="#124447"/>
-  <SolidColorBrush x:Key="RowHover" Color="#21314B"/>
-  <SolidColorBrush x:Key="RowFocus" Color="#62E7C6"/>
-  <SolidColorBrush x:Key="RowText" Color="#F1F5FD"/>
   <SolidColorBrush x:Key="StatusGood" Color="#83EDB0"/>
   <SolidColorBrush x:Key="StatusCaution" Color="#FFCA7A"/>
   <SolidColorBrush x:Key="StatusError" Color="#FFA39C"/>
   <SolidColorBrush x:Key="StatusSoon" Color="#FFEB80"/>
-  <SolidColorBrush x:Key="StatusNeutral" Color="#B8C9DE"/>
   <Style x:Key="ReadableCell" TargetType="DataGridCell">
    <Setter Property="Background" Value="Transparent"/>
-   <Setter Property="Foreground" Value="{StaticResource RowText}"/>
+   <Setter Property="Foreground" Value="{StaticResource UiText}"/>
    <Setter Property="BorderBrush" Value="Transparent"/>
    <Setter Property="Template">
     <Setter.Value>
@@ -29,18 +24,18 @@
    </Setter>
    <Style.Triggers>
     <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
-     <Setter Property="Background" Value="{StaticResource RowHover}"/>
+     <Setter Property="Background" Value="{StaticResource UiRaised}"/>
     </DataTrigger>
     <Trigger Property="IsSelected" Value="True">
-     <Setter Property="Background" Value="{StaticResource RowSelected}"/>
+     <Setter Property="Background" Value="{StaticResource UiSelected}"/>
     </Trigger>
     <Trigger Property="IsKeyboardFocusWithin" Value="True">
-     <Setter Property="BorderBrush" Value="{StaticResource RowFocus}"/>
+     <Setter Property="BorderBrush" Value="{StaticResource UiGreen}"/>
     </Trigger>
    </Style.Triggers>
   </Style>
   <Style x:Key="ClientCell" TargetType="TextBlock">
-   <Setter Property="Foreground" Value="{StaticResource RowText}"/>
+   <Setter Property="Foreground" Value="{StaticResource UiText}"/>
    <Setter Property="VerticalAlignment" Value="Center"/>
    <Setter Property="Margin" Value="4,0"/>
    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
@@ -68,45 +63,71 @@
    </Style.Triggers>
   </Style>
   <Style x:Key="Panel" TargetType="Border">
-   <Setter Property="Background" Value="#171F30"/><Setter Property="BorderBrush" Value="#29364B"/>
-   <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="12"/><Setter Property="Padding" Value="17,12"/>
+   <Setter Property="Background" Value="{StaticResource UiPanel}"/><Setter Property="BorderBrush" Value="{StaticResource UiDivider}"/>
+   <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="17,12"/>
   </Style>
   <Style x:Key="Caption" TargetType="TextBlock">
-   <Setter Property="Foreground" Value="#A6B7CD"/><Setter Property="FontSize" Value="13"/><Setter Property="VerticalAlignment" Value="Center"/>
+   <Setter Property="Foreground" Value="{StaticResource UiMuted}"/><Setter Property="FontSize" Value="13"/><Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
   <Style x:Key="Heading" TargetType="TextBlock">
    <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="16"/><Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
   <Style x:Key="Nav" TargetType="RadioButton">
-   <Setter Property="Foreground" Value="#A9BBD3"/><Setter Property="Margin" Value="0,2"/>
+   <Setter Property="Foreground" Value="{StaticResource UiMuted}"/><Setter Property="Margin" Value="0,2"/>
    <Setter Property="Cursor" Value="Hand"/>
    <Setter Property="Template">
     <Setter.Value><ControlTemplate TargetType="RadioButton">
      <Border x:Name="Tile" Background="Transparent" CornerRadius="8" Padding="14,10">
       <StackPanel Orientation="Horizontal">
-       <TextBlock Text="{TemplateBinding Tag}" FontFamily="Segoe Fluent Icons" FontSize="17" VerticalAlignment="Center" Margin="0,0,12,0"/>
-       <ContentPresenter/>
+       <TextBlock Text="{TemplateBinding Tag}" Foreground="{TemplateBinding Foreground}"
+                  FontFamily="Segoe Fluent Icons" FontSize="17" VerticalAlignment="Center" Margin="0,0,12,0"/>
+       <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}"/>
       </StackPanel>
      </Border>
      <ControlTemplate.Triggers>
-      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="#1B293D"/></Trigger>
-      <Trigger Property="IsChecked" Value="True"><Setter TargetName="Tile" Property="Background" Value="#283B22"/><Setter Property="Foreground" Value="#A8E433"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="{StaticResource UiRaised}"/></Trigger>
+      <Trigger Property="IsChecked" Value="True"><Setter TargetName="Tile" Property="Background" Value="#283B22"/><Setter Property="Foreground" Value="{StaticResource UiGreen}"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
      </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value>
    </Setter>
   </Style>
+  <SolidColorBrush x:Key="MemorySeries" Color="#FFB58A"/>
+  <SolidColorBrush x:Key="ReceivedSeries" Color="#6FF7C2"/>
+  <SolidColorBrush x:Key="SentSeries" Color="#FFC16A"/>
+  <Style x:Key="ConnectionHeader" TargetType="DataGridColumnHeader">
+   <Setter Property="Background" Value="{StaticResource UiRaised}"/>
+   <Setter Property="BorderBrush" Value="{StaticResource UiDivider}"/>
+   <Setter Property="Foreground" Value="{StaticResource UiText}"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Padding" Value="6,8"/>
+  </Style>
+  <Style x:Key="SessionInput" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+   <Setter Property="Background" Value="{StaticResource UiCanvas}"/>
+   <Setter Property="BorderBrush" Value="{StaticResource UiInputBorder}"/>
+   <Setter Property="Foreground" Value="{StaticResource UiText}"/>
+   <Setter Property="CaretBrush" Value="{StaticResource UiGreen}"/>
+   <Setter Property="FontFamily" Value="Segoe UI"/>
+   <Setter Property="FontSize" Value="14"/>
+   <Setter Property="MaxWidth" Value="140"/>
+   <Setter Property="HorizontalAlignment" Value="Stretch"/>
+   <Setter Property="Margin" Value="0,5,0,0"/>
+  </Style>
  </Window.Resources>
  <DockPanel>
-  <Border Width="218" DockPanel.Dock="Left" Background="#101929" BorderBrush="#253348" BorderThickness="0,0,1,0" Padding="14,22">
+  <Border Width="218" DockPanel.Dock="Left" Background="{StaticResource UiPanel}" BorderBrush="{StaticResource UiDivider}" BorderThickness="0,0,1,0" Padding="14,14">
    <DockPanel>
     <StackPanel DockPanel.Dock="Bottom">
      <Button x:Name="SettingsButton" Content="Settings" Click="SettingsClick" ToolTip="Application and logging preferences" HorizontalAlignment="Stretch" Margin="0,0,0,14"/>
-     <TextBlock x:Name="VersionText" HorizontalAlignment="Center" Style="{StaticResource Caption}"/>
+     <TextBlock x:Name="VersionText" HorizontalAlignment="Center" Style="{StaticResource Caption}" Foreground="{StaticResource UiMuted}"/>
     </StackPanel>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,0,10">
     <StackPanel>
-     <StackPanel Orientation="Horizontal" Margin="0,0,0,24">
-      <Image Source="MonsterCore.ico" Width="50" Height="50" RenderOptions.BitmapScalingMode="HighQuality"/>
-      <TextBlock Text="MonsterCore" FontWeight="Bold" FontSize="18" Margin="10,0,0,0" VerticalAlignment="Center"/>
+     <StackPanel HorizontalAlignment="Center" Margin="0,0,0,16">
+      <Button Background="Transparent" Padding="0" Margin="0" HorizontalAlignment="Center" Click="PreviewMascot"
+              AutomationProperties.Name="Play MonsterCore icon animation" ToolTip="Play the MonsterCore animation">
+       <Image x:Name="MascotIcon" Source="Mascot/MonsterCore.png" Width="134" Height="134" RenderOptions.BitmapScalingMode="HighQuality"/>
+      </Button>
+      <TextBlock Text="MonsterCore" FontWeight="SemiBold" FontSize="22" HorizontalAlignment="Center"/>
      </StackPanel>
      <RadioButton x:Name="DashboardNav" Style="{StaticResource Nav}" Content="Dashboard" Tag="&#xE80F;" IsChecked="True" Checked="PageChanged"/>
      <RadioButton x:Name="OverviewNav" Style="{StaticResource Nav}" Content="Overview" Tag="&#xE9D5;" Checked="PageChanged" ToolTip="Selected server and session controls"/>
@@ -116,18 +137,20 @@
      <RadioButton x:Name="ClientsNav" Style="{StaticResource Nav}" Content="Clients" Tag="&#xE716;"  Checked="PageChanged"/>
      <RadioButton x:Name="SecurityNav" Style="{StaticResource Nav}" Content="Security" Tag="&#xEA18;" Checked="PageChanged"/>
      <RadioButton x:Name="LogsNav" Style="{StaticResource Nav}" Content="Logs" Tag="&#xE9F9;"  Checked="PageChanged"/>
-     <Border Height="1" Background="#29364B" Margin="8,14"/>
+     <Border Height="1" Background="{StaticResource UiDivider}" Margin="8,14"/>
      <StackPanel x:Name="SelectedAddress">
-      <TextBlock Text="Local IPv4" Style="{StaticResource Caption}" Margin="12,0"/>
+      <TextBlock Text="Local IPv4" Style="{StaticResource Caption}" Foreground="{StaticResource UiMuted}" Margin="12,0"/>
       <TextBlock x:Name="LocalIpText" Margin="12,5,0,0" FontFamily="Consolas" FontSize="15"/>
      </StackPanel>
     </StackPanel>
+    </ScrollViewer>
    </DockPanel>
   </Border>
   <DockPanel Margin="24,18,24,20">
    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
-    <Button x:Name="ManageServers" DockPanel.Dock="Right" Click="ManageServersClick" Content="Manage servers" Background="#53E4C2" Foreground="#0D1922" FontWeight="SemiBold" Height="40" Margin="16,0,0,0" VerticalAlignment="Center"/>
-    <Button x:Name="StartStopButton" DockPanel.Dock="Right" Click="StartStopButton_Click" Foreground="#0D1922" Background="#53E4C2" FontWeight="SemiBold" Width="132" Height="40" Margin="16,0,0,0" VerticalAlignment="Center"/>
+    <Button x:Name="ManageServers" DockPanel.Dock="Right" Click="ManageServersClick" Content="Manage servers"
+            Style="{StaticResource GraphitePrimaryButton}" Height="40" Margin="16,0,0,0" VerticalAlignment="Center"/>
+    <Button x:Name="StartStopButton" DockPanel.Dock="Right" Click="StartStopButton_Click" Style="{StaticResource GraphitePrimaryButton}" Width="132" Height="40" Margin="16,0,0,0" VerticalAlignment="Center"/>
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
      <Ellipse x:Name="StatusDot" Width="9" Height="9" Margin="0,0,8,0"/>
      <TextBlock x:Name="StatusText" FontWeight="SemiBold"/>
@@ -135,8 +158,8 @@
     <StackPanel>
      <TextBlock x:Name="PageTitle" Text="Dashboard" FontSize="26" FontWeight="SemiBold"/>
      <TextBlock x:Name="DashboardSubtitle" Text="All TCP servers   /   Totals since MonsterCore opened" Style="{StaticResource Caption}"/>
-     <DockPanel x:Name="SelectedHeading"><TextBlock x:Name="NameText" MaxWidth="205" TextTrimming="CharacterEllipsis" Foreground="#D6E3F6"/>
-      <TextBlock Text="  /  " Foreground="#6B819E"/><TextBlock x:Name="Subtitle" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/>
+     <DockPanel x:Name="SelectedHeading"><TextBlock x:Name="NameText" MaxWidth="205" TextTrimming="CharacterEllipsis" Foreground="{StaticResource UiText}" FontWeight="SemiBold"/>
+      <TextBlock Text="  /  " Foreground="{StaticResource UiMuted}"/><TextBlock x:Name="Subtitle" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/>
      </DockPanel>
     </StackPanel>
    </DockPanel>
@@ -150,18 +173,21 @@
    <Grid>
     <StackPanel x:Name="ServicesPage" Visibility="Collapsed">
      <DockPanel Margin="0,0,0,10">
-      <Button DockPanel.Dock="Right" Content="+ Add Service" Click="AddService" Margin="0" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
+      <Button DockPanel.Dock="Right" Content="Add service" Click="AddService" Margin="8,0,0,0"
+              Background="{StaticResource UiGreen}" Foreground="{StaticResource UiCanvas}" FontWeight="SemiBold"
+              IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}">
-       <Button x:Name="StartAllButton" Content="Start All" Click="StartAllClick" Padding="12,8" Foreground="#53E4C2"
+       <Button x:Name="StartAllButton" Content="Start All" Click="StartAllClick" Padding="12,8"
                ToolTip="Start stopped servers using their session settings"/>
-       <Button x:Name="StopAllButton" Content="Stop All" Click="StopAllClick" Padding="12,8" Foreground="#FFABA1"
+       <Button x:Name="StopAllButton" Content="Stop All" Click="StopAllClick" Padding="12,8" Foreground="{StaticResource StatusError}"
                ToolTip="Stop all running servers, disconnect clients and cancel pending retries"/>
-       <Button x:Name="RestartAllButton" Content="Restart All" Click="RestartAllClick" Padding="12,8"
+       <Button x:Name="RestartAllButton" Content="Restart All" Click="RestartAllClick" Padding="12,8" Margin="0"
                ToolTip="Restart running servers and apply pending settings. Stopped servers stay stopped."/>
       </StackPanel>
       <TextBlock x:Name="ServiceSummary" Style="{StaticResource Heading}"/>
      </DockPanel>
-     <ListBox x:Name="ServiceList" MaxHeight="176" Margin="0,0,0,14" Background="Transparent" BorderThickness="0"
+     <ListBox x:Name="ServiceList" MaxHeight="210" Margin="0,0,0,14" Background="Transparent" BorderThickness="0"
+              AutomationProperties.Name="TCP servers"
               ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="SelectService"
               IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}">
       <ListBox.ItemContainerStyle>
@@ -169,18 +195,25 @@
         <Setter Property="Template">
          <Setter.Value>
           <ControlTemplate TargetType="ListBoxItem">
-           <Border x:Name="Row" Background="#171F30" BorderBrush="#29364B" BorderThickness="1" CornerRadius="7" Margin="0,0,0,4" Padding="12,9">
+           <Border x:Name="Row" Background="{StaticResource UiPanel}" BorderBrush="{StaticResource UiDivider}"
+                   BorderThickness="1" CornerRadius="8" Margin="0,0,0,4" Padding="12,8">
             <Grid>
-             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="202"/><ColumnDefinition Width="100"/><ColumnDefinition Width="120"/></Grid.ColumnDefinitions>
-             <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Foreground="#F1F5FD" FontWeight="SemiBold"/>
-             <TextBlock Grid.Column="1" Text="{Binding Endpoint}" Foreground="#A6B7CD" FontFamily="Consolas"/>
-             <TextBlock Grid.Column="2" Text="{Binding Clients}" Foreground="#A6B7CD"/>
-             <TextBlock Grid.Column="3" Text="{Binding State}" Foreground="{Binding Tint}" HorizontalAlignment="Right"/>
+             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="160"/><ColumnDefinition Width="90"/><ColumnDefinition Width="108"/><ColumnDefinition Width="108"/></Grid.ColumnDefinitions>
+             <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource UiText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+             <TextBlock Grid.Column="1" Text="{Binding Endpoint}" Foreground="{StaticResource UiMuted}" FontFamily="Consolas" VerticalAlignment="Center"/>
+             <TextBlock Grid.Column="2" Text="{Binding Clients}" Foreground="{StaticResource UiMuted}" VerticalAlignment="Center"/>
+             <Border Grid.Column="3" Background="{StaticResource UiCanvas}" Padding="8,4" CornerRadius="5"
+                     HorizontalAlignment="Left" VerticalAlignment="Center">
+              <TextBlock Text="{Binding State}" Foreground="{Binding Tint}" FontWeight="SemiBold"/>
+             </Border>
+             <Button Grid.Column="4" Content="{Binding ActionLabel}" Click="ToggleServiceRow"
+                     AutomationProperties.Name="{Binding ActionName}" Foreground="{Binding ActionTint}" Margin="0" Padding="8,6"/>
             </Grid>
            </Border>
            <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{StaticResource RowHover}"/></Trigger>
-            <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource RowFocus}"/><Setter TargetName="Row" Property="Background" Value="{StaticResource RowSelected}"/></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{StaticResource UiRaised}"/></Trigger>
+            <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource UiGreen}"/></Trigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource UiText}"/></Trigger>
            </ControlTemplate.Triggers>
           </ControlTemplate>
          </Setter.Value>
@@ -191,189 +224,262 @@
      <Border Style="{StaticResource Panel}">
       <StackPanel>
        <DockPanel>
-        <Border DockPanel.Dock="Right" CornerRadius="12" Background="#0D1320" Padding="12,5">
+        <Border DockPanel.Dock="Right" CornerRadius="6" Background="{StaticResource UiRaised}" Padding="10,5">
          <TextBlock x:Name="ServiceState" FontWeight="SemiBold"/>
         </Border>
         <TextBlock x:Name="ServiceName" TextTrimming="CharacterEllipsis" Style="{StaticResource Heading}"/>
        </DockPanel>
-       <TextBlock x:Name="ServiceEndpoint" FontFamily="Consolas" Foreground="#8AB8FF" Margin="0,6,0,18"/>
+       <TextBlock x:Name="ServiceEndpoint" FontFamily="Consolas" Foreground="{StaticResource UiMuted}" Margin="0,6,0,14"/>
+       <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+        <Button Content="Configure" ToolTip="Edit the selected TCP service" Click="ConfigureService" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
+        <Button x:Name="RestartButton" Click="RestartClick" Content="Restart" ToolTip="Disconnect clients and restart the selected TCP listener"/>
+        <Button x:Name="RemoveButton" Content="Remove" Foreground="{StaticResource StatusError}" Click="RemoveService" ToolTip="Only stopped, additional servers can be removed."/>
+       </StackPanel>
+       <Border Height="1" Background="{StaticResource UiDivider}" Margin="0,0,0,14"/>
        <UniformGrid Columns="4">
         <StackPanel><TextBlock Text="Clients / limit" Style="{StaticResource Caption}"/><TextBlock x:Name="ServiceClients" FontSize="18"/></StackPanel>
         <StackPanel><TextBlock Text="Uptime" Style="{StaticResource Caption}"/><TextBlock Text="{Binding Text, ElementName=UptimeText}" FontSize="18"/></StackPanel>
         <StackPanel><TextBlock Text="Idle timeout" Style="{StaticResource Caption}"/><TextBlock x:Name="ServiceTimeout" FontSize="18"/></StackPanel>
         <StackPanel><TextBlock Text="Start with app" Style="{StaticResource Caption}"/><TextBlock x:Name="ServiceAuto" FontSize="18"/></StackPanel>
        </UniformGrid>
-       <Border Height="1" Background="#29364B" Margin="0,18"/>
-       <TextBlock x:Name="ServiceHint" TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,0,0,14"/>
-       <StackPanel Orientation="Horizontal">
-        <Button x:Name="ServiceToggle" Click="StartStopButton_Click" MinWidth="100" Background="#53E4C2" Foreground="#0D1922"/>
-        <Button x:Name="RestartButton" Click="RestartClick" Content="Restart" Margin="10,0" ToolTip="Disconnect clients and restart the TCP listener"/>
-        <Button Content="Configure" ToolTip="Edit the selected TCP service" Click="ConfigureService" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}"/>
-        <Button x:Name="RemoveButton" Content="Remove" Foreground="#FFABA1" Click="RemoveService" ToolTip="Only stopped, additional servers can be removed."/>
-       </StackPanel>
+       <TextBlock x:Name="ServiceHint" TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,14,0,0"/>
       </StackPanel>
      </Border>
     </StackPanel>
     <Grid x:Name="Dashboard">
      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="*"/></Grid.RowDefinitions>
      <UniformGrid x:Name="Totals" Columns="4" Margin="0,0,0,12">
+     <UniformGrid.Style>
+      <Style TargetType="UniformGrid">
+       <Style.Triggers>
+        <DataTrigger Binding="{Binding IsChecked, ElementName=OverviewNav}" Value="True">
+         <Setter Property="Grid.Row" Value="1"/>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding IsChecked, ElementName=DashboardNav}" Value="True">
+         <Setter Property="Grid.Row" Value="1"/>
+        </DataTrigger>
+       </Style.Triggers>
+      </Style>
+     </UniformGrid.Style>
      <Border x:Name="RunningCard" Style="{StaticResource Panel}" Margin="0,0,6,0"><StackPanel>
-      <DockPanel><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE8F1;" Foreground="#8AB8FF" Margin="0,2,9,0"/><TextBlock Text="Servers running" Style="{StaticResource Caption}"/></DockPanel>
+      <TextBlock Text="Servers running" Style="{StaticResource Caption}"/>
       <TextBlock x:Name="RunningTotal" FontSize="23" FontWeight="SemiBold" Margin="0,3,0,0"/>
      </StackPanel></Border>
      <Border x:Name="ClientsCard" Style="{StaticResource Panel}" Margin="0,0,6,0"><StackPanel>
-      <DockPanel><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE716;" Foreground="#58ECD0" Margin="0,2,9,0"/><TextBlock Text="Active clients" Style="{StaticResource Caption}"/></DockPanel>
+      <TextBlock Text="Active clients" Style="{StaticResource Caption}"/>
       <TextBlock x:Name="ConnectionCountText" FontSize="23" FontWeight="SemiBold" Margin="0,3,0,0"/>
      </StackPanel></Border>
      <Border x:Name="UptimeCard" Style="{StaticResource Panel}" Margin="6,0,6,0"><StackPanel>
-      <DockPanel><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE916;" Foreground="#8AB8FF" Margin="0,2,9,0"/><TextBlock Text="Uptime" Style="{StaticResource Caption}"/></DockPanel>
+      <TextBlock Text="Server uptime" Style="{StaticResource Caption}"/>
       <TextBlock x:Name="UptimeText" FontSize="23" FontWeight="SemiBold" Margin="0,3,0,0"/>
      </StackPanel></Border>
      <Border Style="{StaticResource Panel}" Margin="6,0,6,0"><StackPanel>
-      <DockPanel><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE896;" Foreground="#C39BFF" Margin="0,2,9,0"/><TextBlock Text="Received" Style="{StaticResource Caption}"/></DockPanel>
+      <TextBlock Text="Received" Style="{StaticResource Caption}"/>
       <TextBlock x:Name="ReceivedTotal" FontSize="23" FontWeight="SemiBold" Margin="0,3,0,0"/>
      </StackPanel></Border>
      <Border Style="{StaticResource Panel}" Margin="6,0,0,0"><StackPanel>
-      <DockPanel><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE898;" Foreground="#FFB177" Margin="0,2,9,0"/><TextBlock Text="Sent" Style="{StaticResource Caption}"/></DockPanel>
+      <TextBlock Text="Sent" Style="{StaticResource Caption}"/>
       <TextBlock x:Name="SentTotal" FontSize="23" FontWeight="SemiBold" Margin="0,3,0,0"/>
      </StackPanel></Border>
      </UniformGrid>
-     <Border x:Name="HealthPanel" Grid.Row="1" Style="{StaticResource Panel}" Margin="0,0,0,12">
+     <Border x:Name="HealthPanel" Grid.Row="0" Style="{StaticResource Panel}" Margin="0,0,0,12">
       <Grid>
-       <Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition/><ColumnDefinition Width="1.7*"/></Grid.ColumnDefinitions>
-       <StackPanel>
+       <Grid.ColumnDefinitions><ColumnDefinition Width="1.7*"/><ColumnDefinition Width="1.2*"/><ColumnDefinition/></Grid.ColumnDefinitions>
+       <StackPanel Margin="0,0,18,0">
+        <TextBlock Text="Fleet health" Style="{StaticResource Caption}"/>
+        <TextBlock x:Name="HealthText" Margin="0,4,0,0" TextWrapping="Wrap" FontWeight="SemiBold"/>
+       </StackPanel>
+       <StackPanel Grid.Column="1">
         <TextBlock Text="Client capacity" Style="{StaticResource Caption}"/>
         <DockPanel Margin="0,4,20,0">
          <TextBlock x:Name="CapacityText" DockPanel.Dock="Right" Margin="10,0,0,0" FontWeight="SemiBold"/>
-         <ProgressBar x:Name="CapacityBar" Height="6" Background="#29364B" Foreground="#58ECD0" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="Combined client capacity used"/>
+         <ProgressBar x:Name="CapacityBar" Height="6" Background="{StaticResource UiRaised}" Foreground="{StaticResource UiGreen}" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="Combined client capacity used"/>
         </DockPanel>
        </StackPanel>
-       <StackPanel Grid.Column="1">
+       <StackPanel Grid.Column="2">
         <TextBlock Text="App uptime" Style="{StaticResource Caption}"/>
         <TextBlock x:Name="AppUptime" Margin="0,4,0,0" FontWeight="SemiBold"/>
        </StackPanel>
-       <StackPanel Grid.Column="2">
-        <TextBlock Text="Health" Style="{StaticResource Caption}"/>
-        <TextBlock x:Name="HealthText" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
-       </StackPanel>
       </Grid>
      </Border>
-     <Border x:Name="ControlsPanel" Grid.Row="1" Style="{StaticResource Panel}" Margin="0,0,0,12">
-      <DockPanel>
-       <TextBlock DockPanel.Dock="Right" Text="Session controls" Style="{StaticResource Caption}"/>
-       <StackPanel Orientation="Horizontal">
-        <TextBlock Text="TCP port" VerticalAlignment="Center"/>
-        <TextBox x:Name="PortTextBox" Width="78" Margin="10,0,22,0"/>
-        <TextBlock Text="Max clients" VerticalAlignment="Center"/>
-        <TextBox x:Name="LimitBox" Width="78" Margin="10,0,22,0"/>
-        <TextBlock Text="Idle timeout (s)" VerticalAlignment="Center"/>
-        <TextBox x:Name="IdleBox" Width="78" Margin="10,0,0,0" ToolTip="0 uses 300 seconds in Public mode and disables the idle timeout otherwise."/>
-       </StackPanel>
-      </DockPanel>
+     <Border x:Name="ControlsPanel" Grid.Row="0" Style="{StaticResource Panel}" Margin="0,0,0,12">
+      <StackPanel>
+       <TextBlock Text="Session controls" Style="{StaticResource Heading}"/>
+       <UniformGrid Columns="3" Margin="0,10,0,0">
+        <StackPanel HorizontalAlignment="Left" Margin="0,0,16,0">
+         <TextBlock x:Name="SessionPortLabel" Text="TCP port" Style="{StaticResource Caption}"/>
+         <TextBox x:Name="PortTextBox" Width="112" FontFamily="Consolas" Style="{StaticResource SessionInput}" AutomationProperties.LabeledBy="{Binding ElementName=SessionPortLabel}"/>
+        </StackPanel>
+        <StackPanel HorizontalAlignment="Left" Margin="0,0,16,0">
+         <TextBlock x:Name="SessionLimitLabel" Text="Max clients" Style="{StaticResource Caption}"/>
+         <TextBox x:Name="LimitBox" Width="112" Style="{StaticResource SessionInput}" AutomationProperties.LabeledBy="{Binding ElementName=SessionLimitLabel}"/>
+        </StackPanel>
+        <StackPanel HorizontalAlignment="Left">
+         <TextBlock x:Name="SessionIdleLabel" Text="Idle timeout (s)" Style="{StaticResource Caption}"/>
+         <TextBox x:Name="IdleBox" Width="112" Style="{StaticResource SessionInput}" AutomationProperties.LabeledBy="{Binding ElementName=SessionIdleLabel}"
+                  ToolTip="0 uses 300 seconds in Public mode and disables the idle timeout otherwise."/>
+        </StackPanel>
+       </UniformGrid>
+      </StackPanel>
      </Border>
+     <UniformGrid x:Name="PerformanceTotals" Columns="4" Visibility="Collapsed" Margin="0,0,0,12">
+      <UniformGrid.Resources>
+       <Style TargetType="TextBlock" x:Key="PerformanceValue">
+        <Setter Property="FontSize" Value="23"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Margin" Value="0,4,0,0"/>
+       </Style>
+      </UniformGrid.Resources>
+      <Border Style="{StaticResource Panel}" Margin="0,0,6,0">
+       <StackPanel>
+        <TextBlock Text="App CPU" Style="{StaticResource Caption}"/>
+        <TextBlock Text="{Binding Text, ElementName=CPUValue}" Style="{StaticResource PerformanceValue}" Foreground="{StaticResource UiGreen}"/>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Panel}" Margin="6,0">
+       <StackPanel>
+        <TextBlock Text="App memory" Style="{StaticResource Caption}"/>
+        <TextBlock Text="{Binding Text, ElementName=RAMValue}" Style="{StaticResource PerformanceValue}" Foreground="{StaticResource MemorySeries}"/>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Panel}" Margin="6,0">
+       <StackPanel>
+        <TextBlock Text="Server receive rate" Style="{StaticResource Caption}"/>
+        <TextBlock x:Name="PerformanceReceived" Style="{StaticResource PerformanceValue}" Foreground="{StaticResource ReceivedSeries}"/>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Panel}" Margin="6,0,0,0">
+       <StackPanel>
+        <TextBlock Text="Server send rate" Style="{StaticResource Caption}"/>
+        <TextBlock x:Name="PerformanceSent" Style="{StaticResource PerformanceValue}" Foreground="{StaticResource SentSeries}"/>
+       </StackPanel>
+      </Border>
+     </UniformGrid>
      <DockPanel Grid.Row="2" Margin="0,0,0,12">
-      <ComboBox x:Name="Range" Visibility="Collapsed" DockPanel.Dock="Right" Width="155" SelectionChanged="RangeChanged" SelectedIndex="0">
+      <ComboBox x:Name="Range" Visibility="Collapsed" DockPanel.Dock="Right" Width="155" SelectionChanged="RangeChanged" SelectedIndex="0"
+                AutomationProperties.Name="Chart time range">
        <ComboBoxItem Content="Last minute"/><ComboBoxItem Content="Last 5 minutes"/><ComboBoxItem Content="Last 10 minutes"/>
       </ComboBox>
-      <TextBlock x:Name="StatsText" Style="{StaticResource Caption}"/>
+      <TextBlock x:Name="StatsText" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
      </DockPanel>
      <Grid Grid.Row="3" Margin="0,0,0,12">
       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
      <Border Grid.Column="0" Style="{StaticResource Panel}" Margin="0,0,7,0">
       <DockPanel>
        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-        <TextBlock x:Name="CPUValue" DockPanel.Dock="Right" FontSize="19" FontWeight="SemiBold" Foreground="#69BDFF"/>
+        <TextBlock x:Name="CPUValue" DockPanel.Dock="Right" FontSize="19" FontWeight="SemiBold" Foreground="{StaticResource UiGreen}"/>
         <TextBlock Text="CPU usage" Style="{StaticResource Heading}"/>
        </DockPanel>
-       <local:HistoryChart x:Name="CPUChart" Unit="%" Line="#69BDFF"/>
+       <local:HistoryChart x:Name="CPUChart" Unit="%" Line="{StaticResource UiGreen}"/>
       </DockPanel>
      </Border>
      <Border Grid.Column="1" Style="{StaticResource Panel}" Margin="7,0,0,0">
       <DockPanel>
        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-        <TextBlock x:Name="RAMValue" DockPanel.Dock="Right" FontSize="19" FontWeight="SemiBold" Foreground="#BF9CFF"/>
+        <TextBlock x:Name="RAMValue" DockPanel.Dock="Right" FontSize="19" FontWeight="SemiBold" Foreground="{StaticResource MemorySeries}"/>
         <TextBlock Text="RAM usage" Style="{StaticResource Heading}"/>
        </DockPanel>
-       <local:HistoryChart x:Name="RAMChart" Unit=" MiB" Line="#BF9CFF"/>
+       <local:HistoryChart x:Name="RAMChart" Unit=" MiB" Line="{StaticResource MemorySeries}"/>
       </DockPanel>
      </Border>
      </Grid>
      <Border Grid.Row="4" Style="{StaticResource Panel}">
       <DockPanel>
        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-        <TextBlock x:Name="OutValue" DockPanel.Dock="Right" Foreground="#FFB177" FontWeight="SemiBold" Margin="20,0,0,0"/>
-        <TextBlock x:Name="InValue" DockPanel.Dock="Right" Foreground="#58ECD0" FontWeight="SemiBold"/>
+        <TextBlock x:Name="OutValue" DockPanel.Dock="Right" Foreground="{StaticResource SentSeries}" FontWeight="SemiBold" Margin="20,0,0,0"/>
+        <TextBlock x:Name="InValue" DockPanel.Dock="Right" Foreground="{StaticResource ReceivedSeries}" FontWeight="SemiBold"/>
         <TextBlock x:Name="TrafficHeading" Text="Network traffic" Style="{StaticResource Heading}"/>
        </DockPanel>
        <Grid>
-        <local:HistoryChart x:Name="NetworkChart" Unit="traffic" Line="#58ECD0" SecondLine="#FFB177"/>
-        <local:HistoryChart x:Name="CombinedChart" Unit="traffic" Line="#58ECD0" SecondLine="#FFB177"/>
+        <local:HistoryChart x:Name="NetworkChart" Unit="traffic" Line="{StaticResource ReceivedSeries}" SecondLine="{StaticResource SentSeries}"/>
+        <local:HistoryChart x:Name="CombinedChart" Unit="traffic" Line="{StaticResource ReceivedSeries}" SecondLine="{StaticResource SentSeries}"/>
        </Grid>
       </DockPanel>
      </Border>
     </Grid>
-    <ScrollViewer x:Name="HostingPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-     <StackPanel Margin="0,0,6,0">
-      <Border Style="{StaticResource Panel}" Margin="0,0,0,12">
+    <ScrollViewer x:Name="HostingPage" Visibility="Collapsed" Background="{StaticResource UiCanvas}" Foreground="{StaticResource UiText}"
+                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <ScrollViewer.Resources>
+      <Style x:Key="HostingPanel" TargetType="Border">
+       <Setter Property="Background" Value="{StaticResource UiPanel}"/>
+       <Setter Property="BorderBrush" Value="{StaticResource UiDivider}"/>
+       <Setter Property="BorderThickness" Value="1"/>
+       <Setter Property="CornerRadius" Value="8"/>
+       <Setter Property="Padding" Value="18,14"/>
+      </Style>
+      <Style x:Key="HostingMetric" TargetType="Border">
+       <Setter Property="Padding" Value="14,10"/>
+       <Setter Property="BorderBrush" Value="{StaticResource UiDivider}"/>
+       <Setter Property="BorderThickness" Value="1,0,0,0"/>
+      </Style>
+     </ScrollViewer.Resources>
+     <StackPanel Margin="12,12,12,14">
+      <Border Style="{StaticResource HostingPanel}" Margin="0,0,0,12">
        <StackPanel>
         <DockPanel>
-         <Border DockPanel.Dock="Right" Background="#212F46" CornerRadius="8" Padding="12,5">
+         <Border DockPanel.Dock="Right" Background="{StaticResource UiRaised}" CornerRadius="6" Padding="10,4">
           <TextBlock x:Name="HostAccess" FontWeight="SemiBold"/>
          </Border>
          <TextBlock Text="TCP listener" Style="{StaticResource Heading}"/>
         </DockPanel>
         <DockPanel Margin="0,10,0,0">
          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-          <Button Content="Check setup" Click="CheckHostSetup" Margin="0,0,8,0"
+          <Button Content="Check setup" Style="{StaticResource GraphitePrimaryButton}" Click="CheckHostSetup" Margin="0,0,8,0"
                   ToolTip="Check the selected service's saved settings and network adapter"/>
-          <Button x:Name="CopyLocal" Content="Copy address" Click="CopyHostAddress" AutomationProperties.Name="Copy listener address"/>
+          <Button x:Name="CopyLocal" Content="Copy address"
+                  Click="CopyHostAddress" AutomationProperties.Name="Copy listener address" Margin="0"/>
          </StackPanel>
-         <TextBlock x:Name="HostEndpoint" FontSize="24" FontFamily="Consolas" Foreground="#65E4C7" VerticalAlignment="Center"/>
+         <TextBlock x:Name="HostEndpoint" FontSize="24" FontFamily="Consolas" Foreground="{StaticResource UiText}" VerticalAlignment="Center"/>
         </DockPanel>
         <TextBlock x:Name="HostAdapter" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,6,0,0"/>
         <TextBlock x:Name="HostSetupResult" Visibility="Collapsed" TextWrapping="Wrap"
                    Margin="0,10,0,0" LineHeight="20" AutomationProperties.LiveSetting="Polite"/>
        </StackPanel>
       </Border>
-      <UniformGrid Columns="4" Margin="-4,0,-4,12">
-       <Border Style="{StaticResource Panel}" Margin="4,0" Padding="13,10">
+      <Border Style="{StaticResource HostingPanel}" Margin="0,0,0,12" Padding="4">
+      <UniformGrid Columns="4">
+       <Border Style="{StaticResource HostingMetric}" BorderThickness="0">
         <StackPanel><TextBlock Style="{StaticResource Caption}" Text="Clients"/>
          <TextBlock x:Name="HostClients" FontSize="23" FontWeight="SemiBold" Margin="0,3"/>
          <TextBlock Text="Connected / limit" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
         </StackPanel>
        </Border>
-       <Border Style="{StaticResource Panel}" Margin="4,0" Padding="13,10">
+       <Border Style="{StaticResource HostingMetric}">
         <StackPanel><TextBlock Style="{StaticResource Caption}" Text="Blocked IPs"/>
          <TextBlock x:Name="HostBlocks" FontSize="23" FontWeight="SemiBold" Margin="0,3"/>
          <TextBlock Text="Temporary, active now" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
         </StackPanel>
        </Border>
-       <Border Style="{StaticResource Panel}" Margin="4,0" Padding="13,10">
+       <Border Style="{StaticResource HostingMetric}">
         <StackPanel><TextBlock Style="{StaticResource Caption}" Text="Rejected"/>
          <TextBlock x:Name="HostRejected" FontSize="23" FontWeight="SemiBold" Margin="0,3"/>
          <TextBlock Text="Since app launch" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
         </StackPanel>
        </Border>
-       <Border Style="{StaticResource Panel}" Margin="4,0" Padding="13,10">
+       <Border Style="{StaticResource HostingMetric}">
         <StackPanel><TextBlock Style="{StaticResource Caption}" Text="TLS failures"/>
          <TextBlock x:Name="HostFailures" FontSize="23" FontWeight="SemiBold" Margin="0,3"/>
          <TextBlock Text="Since app launch" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
         </StackPanel>
        </Border>
       </UniformGrid>
-      <Border Style="{StaticResource Panel}" Margin="0,0,0,12">
+      </Border>
+      <Border Style="{StaticResource HostingPanel}" Margin="0,0,0,12">
        <StackPanel>
         <DockPanel>
-         <Button x:Name="HostLookup" Content="Check public IPv4" DockPanel.Dock="Right" Click="CheckHostAddress"/>
+         <Button x:Name="HostLookup" Content="Check public IPv4"
+                 DockPanel.Dock="Right" Click="CheckHostAddress" Margin="0"/>
          <TextBlock Text="Public IPv4" Style="{StaticResource Heading}" Margin="0,0,15,0" DockPanel.Dock="Left"/>
          <TextBlock x:Name="HostPublicIp" FontFamily="Consolas" FontSize="17" VerticalAlignment="Center"/>
         </DockPanel>
         <TextBlock x:Name="HostLookupHint" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,6,0,0"/>
         <StackPanel x:Name="HostMapping" Visibility="Collapsed">
          <DockPanel Margin="0,12,0,4">
-          <Button x:Name="CopyPublic" DockPanel.Dock="Right" Content="Copy public address" Click="CopyHostAddress"/>
+          <Button x:Name="CopyPublic" DockPanel.Dock="Right" Content="Copy public address"
+                  Click="CopyHostAddress" Margin="0"/>
           <TextBlock Text="External port" Style="{StaticResource Caption}" DockPanel.Dock="Left"/>
           <TextBox x:Name="HostExternalPort" Width="78" MaxLength="5" DockPanel.Dock="Left" Margin="10,0,16,0"
+            Foreground="{StaticResource UiText}" Background="{StaticResource UiCanvas}" BorderBrush="{StaticResource UiInputBorder}" CaretBrush="{StaticResource UiGreen}"
             AutomationProperties.Name="External TCP port" ToolTip="Leave blank to use the listener port" TextChanged="HostPortChanged"/>
           <TextBlock x:Name="HostCandidate" FontFamily="Consolas" FontSize="16" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
          </DockPanel>
@@ -381,12 +487,12 @@
         </StackPanel>
        </StackPanel>
       </Border>
-      <Border Style="{StaticResource Panel}">
+      <Border Style="{StaticResource HostingPanel}">
        <StackPanel>
         <DockPanel>
          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
           <Button Content="Export diagnostics" Click="ExportHostDiagnostics" Margin="0,0,8,0"/>
-          <Button Content="Security logs" Click="HostLogs"/>
+          <Button Content="Security logs" Click="HostLogs" Margin="0"/>
          </StackPanel>
          <TextBlock Style="{StaticResource Heading}" Text="Connection protection"/>
         </DockPanel>
@@ -405,159 +511,217 @@
                 SelectionChanged="SecurityServiceChanged" AutomationProperties.Name="Filter security by service"/>
       <TextBlock x:Name="ServiceProtection" Style="{StaticResource Caption}" Margin="14,0,0,0" TextWrapping="Wrap"/>
      </DockPanel>
-     <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,-6,12">
-      <Border Style="{StaticResource Panel}" Margin="0,0,6,0" Padding="12,10">
+     <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,12">
+      <Border Style="{StaticResource Panel}" Margin="0,0,6,0">
        <StackPanel><TextBlock Text="Authenticated" Style="{StaticResource Caption}"/>
-        <TextBlock x:Name="TlsSessions" FontWeight="SemiBold" FontSize="26" Foreground="#53E4C2" Margin="0,2"/>
-        <TextBlock Text="TLS sessions" FontSize="12" Foreground="#A6B7CD"/>
+        <TextBlock x:Name="TlsSessions" FontWeight="SemiBold" FontSize="26" Margin="0,2"/>
+        <TextBlock Text="Active mutual TLS clients" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
        </StackPanel>
       </Border>
-      <Border Style="{StaticResource Panel}" Margin="0,0,6,0" Padding="12,10">
+      <Border Style="{StaticResource Panel}" Margin="6,0">
        <StackPanel><TextBlock Text="Unauthenticated" Style="{StaticResource Caption}"/>
-        <TextBlock x:Name="PlainSessions" FontWeight="SemiBold" FontSize="26" Foreground="#F6C77A" Margin="0,2"/>
-        <TextBlock Text="Plain TCP sessions" FontSize="12" Foreground="#A6B7CD"/>
+        <TextBlock x:Name="PlainSessions" FontWeight="SemiBold" FontSize="26" Margin="0,2"/>
+        <TextBlock Text="Active plain TCP clients" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
        </StackPanel>
       </Border>
-      <Border Style="{StaticResource Panel}" Margin="0,0,6,0" Padding="12,10">
+      <Border Style="{StaticResource Panel}" Margin="6,0">
        <StackPanel><TextBlock Text="TLS failures" Style="{StaticResource Caption}"/>
-        <TextBlock x:Name="TlsFailures" FontWeight="SemiBold" FontSize="26" Foreground="#FFA79D" Margin="0,2"/>
-        <TextBlock Text="Since launch" FontSize="12" Foreground="#A6B7CD"/>
+        <TextBlock x:Name="TlsFailures" FontWeight="SemiBold" FontSize="26" Margin="0,2"/>
+        <TextBlock Text="Failed handshakes since launch" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
        </StackPanel>
       </Border>
-      <Border Style="{StaticResource Panel}" Margin="0,0,6,0" Padding="12,10">
+      <Border Style="{StaticResource Panel}" Margin="6,0,0,0">
        <StackPanel><TextBlock Text="Access denials" Style="{StaticResource Caption}"/>
-        <TextBlock x:Name="IpDenials" FontWeight="SemiBold" FontSize="26" Foreground="#B8C5FF" Margin="0,2"/>
-        <TextBlock Text="IP rules and limits" FontSize="12" Foreground="#A6B7CD"/>
+        <TextBlock x:Name="IpDenials" FontWeight="SemiBold" FontSize="26" Margin="0,2"/>
+        <TextBlock Text="IP rules and limits" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
        </StackPanel>
       </Border>
      </UniformGrid>
      <Border Grid.Row="2" Style="{StaticResource Panel}" Padding="14">
       <Grid>
-       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
        <DockPanel>
-        <TextBlock x:Name="AccessSummary" DockPanel.Dock="Right" Foreground="#A6B7CD" VerticalAlignment="Center"/>
+        <TextBlock x:Name="AccessSummary" DockPanel.Dock="Right" Style="{StaticResource Caption}"/>
         <TextBlock Text="Client certificates" Style="{StaticResource Heading}"/>
        </DockPanel>
-       <TextBlock x:Name="SecurityNotice" Grid.Row="1" Margin="0,5,0,10" TextWrapping="Wrap" Foreground="#F6C77A" FontSize="13"/>
-       <DataGrid x:Name="IdentityGrid" CellStyle="{StaticResource ReadableCell}" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
+       <TextBlock x:Name="SecurityNotice" Grid.Row="1" Margin="0,5,0,10" TextWrapping="Wrap" Style="{StaticResource Caption}"/>
+       <DataGrid x:Name="IdentityGrid" CellStyle="{StaticResource ReadableCell}" ColumnHeaderStyle="{StaticResource ConnectionHeader}"
+         Grid.Row="3" AutoGenerateColumns="False" IsReadOnly="True"
          IsSynchronizedWithCurrentItem="False" SelectionChanged="IdentitySelected" HeadersVisibility="Column"
-         GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#334155" RowHeight="36" Background="#111B2A"
-         Foreground="#E4EFFF" RowBackground="#151F31" AlternatingRowBackground="#1A2639" SelectionMode="Single" CanUserAddRows="False">
+         GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{StaticResource UiDivider}" RowHeight="40"
+         Background="{StaticResource UiCanvas}" Foreground="{StaticResource UiText}" BorderBrush="{StaticResource UiDivider}"
+         RowBackground="{StaticResource UiPanel}" AlternatingRowBackground="#282622" SelectionMode="Single"
+         SelectionUnit="FullRow" CanUserAddRows="False" AutomationProperties.Name="Client certificates">
         <DataGrid.Columns>
          <DataGridTextColumn Header="Identity" Binding="{Binding Label}" Width="1.4*" MinWidth="112" ElementStyle="{StaticResource ClientCell}"/>
          <DataGridTextColumn Header="Service" Binding="{Binding Service}" Width="*" MinWidth="96" ElementStyle="{StaticResource ClientCell}"/>
          <DataGridTextColumn Header="Access" Binding="{Binding State}" Width="96" MinWidth="90" ElementStyle="{StaticResource AccessCell}"/>
-         <DataGridTextColumn Header="Online" Binding="{Binding Sessions}" Width="66" MinWidth="56" ElementStyle="{StaticResource ClientCell}"/>
+         <DataGridTextColumn Header="Sessions" Binding="{Binding Sessions}" Width="82" MinWidth="72" ElementStyle="{StaticResource ClientCell}"/>
          <DataGridTextColumn Header="Last connected" Binding="{Binding Last}" Width="148" MinWidth="132" ElementStyle="{StaticResource ClientCell}"/>
          <DataGridTextColumn Header="Expires" Binding="{Binding Expiry}" Width="108" MinWidth="92" ElementStyle="{StaticResource ExpiryCell}"/>
         </DataGrid.Columns>
        </DataGrid>
-       <TextBlock x:Name="NoIdentities" Grid.Row="2" Text="No client certificates configured. Add one in Services > Configure > Network." TextWrapping="Wrap"
+       <TextBlock x:Name="NoIdentities" Grid.Row="3" Text="No client certificates configured. Add one in Services > Configure > Network." TextWrapping="Wrap"
                   Margin="24" HorizontalAlignment="Center" TextAlignment="Center" Style="{StaticResource Caption}" IsHitTestVisible="False"/>
-       <StackPanel Grid.Row="3" Margin="0,12,0,0" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}">
-        <TextBlock x:Name="IdentityPin" Text="Select a certificate to manage access." FontFamily="Consolas" FontSize="13" Foreground="#A6B7CD" Margin="0,0,0,8" TextWrapping="Wrap"/>
+       <StackPanel Grid.Row="2" Margin="0,0,0,12" IsEnabled="{Binding IsEnabled, ElementName=SettingsButton}">
+        <TextBlock x:Name="IdentityTarget" Text="Select a certificate to manage access." FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,4"/>
+        <TextBlock x:Name="IdentityPin" Visibility="Collapsed" FontFamily="Consolas" FontSize="13" Foreground="{StaticResource UiMuted}" Margin="0,0,0,8" TextWrapping="Wrap"/>
         <DockPanel x:Name="IdentityActions" IsEnabled="False">
-         <Button x:Name="ChangeAccess" DockPanel.Dock="Right" Content="Revoke access" Margin="10,0,0,0" Click="ToggleCertificate"/>
-         <Button DockPanel.Dock="Right" Content="Save name" Margin="8,0,0,0" Click="SaveIdentity"/>
+         <Button x:Name="ChangeAccess" DockPanel.Dock="Right" Content="Revoke access"
+                 Foreground="{StaticResource StatusError}" Margin="0" Click="ToggleCertificate"/>
+         <Button DockPanel.Dock="Right" Content="Save name"
+                 Foreground="{StaticResource UiGreen}" Margin="8,0" Click="SaveIdentity"/>
          <TextBlock Text="Display name" Style="{StaticResource Caption}" Margin="0,0,10,0"/>
-         <TextBox x:Name="IdentityName" MaxLength="48" AutomationProperties.Name="Client display name"/>
+         <TextBox x:Name="IdentityName" MaxLength="48" AutomationProperties.Name="Client display name"
+                  Background="{StaticResource UiCanvas}" BorderBrush="{StaticResource UiInputBorder}" CaretBrush="{StaticResource UiGreen}"/>
         </DockPanel>
        </StackPanel>
       </Grid>
      </Border>
     </Grid>
     <Border x:Name="ClientsPage" Style="{StaticResource Panel}" Visibility="Collapsed">
+     <Border.Resources>
+      <Style x:Key="ClientAddressCell" TargetType="TextBlock" BasedOn="{StaticResource ClientCell}">
+       <Setter Property="FontFamily" Value="Consolas"/>
+      </Style>
+     </Border.Resources>
      <Grid>
-      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
       <DockPanel Margin="0,0,0,12">
        <ComboBox x:Name="ClientServerFilter" Width="205" DisplayMemberPath="Name" SelectedValuePath="Id"
                  SelectionChanged="ClientFilterChanged" AutomationProperties.Name="Filter clients by server"/>
        <TextBlock x:Name="ClientCount" DockPanel.Dock="Right" Style="{StaticResource Caption}" Margin="16,0,0,0"/>
        <TextBlock Text="Search" Style="{StaticResource Caption}" Margin="16,0,8,0"/>
        <TextBox x:Name="ClientSearch" TextChanged="ClientFilterChanged" AutomationProperties.Name="Search clients"
+                Background="{StaticResource UiCanvas}" BorderBrush="{StaticResource UiInputBorder}" CaretBrush="{StaticResource UiGreen}"
                 ToolTip="Search by name, fingerprint, transport, server, port, endpoint or ID"/>
       </DockPanel>
-                    <DataGrid x:Name="ConnectionsGrid" CellStyle="{StaticResource ReadableCell}" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
-                              IsSynchronizedWithCurrentItem="False" SelectionChanged="ClientSelectionChanged"
-                              HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#334155" RowHeight="40" Background="#111B2A" Foreground="#E4EFFF" RowBackground="#151F31" AlternatingRowBackground="#1A2639" SelectionMode="Single" CanUserAddRows="False">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Server" Binding="{Binding ServerName}" Width="*" MinWidth="106" ElementStyle="{StaticResource ClientCell}"/>
-                            <DataGridTextColumn Header="Identity" Binding="{Binding Identity}" Width="132" ElementStyle="{StaticResource ClientCell}"/>
-                            <DataGridTextColumn Header="Transport" Binding="{Binding Transport}" Width="94" ElementStyle="{StaticResource ClientCell}"/>
-                            <DataGridTextColumn Header="Authentication" Binding="{Binding Authentication}" Width="145" ElementStyle="{StaticResource AuthCell}"/>
-                            <DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="66" ElementStyle="{StaticResource ClientCell}"/>
-                            <DataGridTextColumn Header="ID" Binding="{Binding ShortId}" Width="90" ElementStyle="{StaticResource ClientCell}"/>
-                            <DataGridTextColumn Header="Remote endpoint" Binding="{Binding RemoteEndPoint}" Width="1.2*" MinWidth="166" ElementStyle="{StaticResource ClientCell}"/>
-                            <DataGridTextColumn Header="Connected" Binding="{Binding ConnectedAtText}" SortMemberPath="ConnectedAt" Width="100" ElementStyle="{StaticResource ClientCell}"/>
-                            <DataGridTextColumn Header="Received" Binding="{Binding BytesReceivedText}" SortMemberPath="BytesReceived" Width="100" ElementStyle="{StaticResource ClientCell}"/>
-                            <DataGridTextColumn Header="Sent" Binding="{Binding BytesSentText}" SortMemberPath="BytesSent" Width="92" ElementStyle="{StaticResource ClientCell}"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
-      <DockPanel Grid.Row="2" Margin="0,10,0,0">
-       <Button x:Name="ManageIdentity" Content="Manage identity" IsEnabled="False" Click="OpenIdentity"/>
-       <Button x:Name="DisconnectButton" Content="Disconnect Selected" IsEnabled="False" Click="DisconnectSelected_Click"/>
-       <TextBlock x:Name="ClientTarget" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Margin="8,0,0,0"/>
+      <DockPanel Grid.Row="1" Margin="0,0,0,12">
+       <Button x:Name="DisconnectButton" DockPanel.Dock="Right" Content="Disconnect selected"
+               Foreground="{StaticResource StatusError}" Margin="0" IsEnabled="False" Click="DisconnectSelected_Click"/>
+       <Button x:Name="ManageIdentity" DockPanel.Dock="Right" Content="Manage identity"
+               IsEnabled="False" Click="OpenIdentity"/>
+       <TextBlock x:Name="ClientTarget" Text="Select a connection to manage it." Style="{StaticResource Caption}"
+                  TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
       </DockPanel>
-      <TextBlock Grid.Row="1" x:Name="EmptyClients" Text="No clients connected" Style="{StaticResource Caption}" HorizontalAlignment="Center" IsHitTestVisible="False"/>
+      <DataGrid x:Name="ConnectionsGrid" Grid.Row="2" CellStyle="{StaticResource ReadableCell}"
+                ColumnHeaderStyle="{StaticResource ConnectionHeader}" AutoGenerateColumns="False" IsReadOnly="True"
+                IsSynchronizedWithCurrentItem="False" SelectionChanged="ClientSelectionChanged"
+                HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{StaticResource UiDivider}"
+                RowHeight="40" Background="{StaticResource UiCanvas}" Foreground="{StaticResource UiText}"
+                RowBackground="{StaticResource UiPanel}" AlternatingRowBackground="#282622"
+                BorderBrush="{StaticResource UiDivider}" SelectionMode="Single" SelectionUnit="FullRow"
+                CanUserAddRows="False" AutomationProperties.Name="Connected clients">
+       <DataGrid.Columns>
+        <DataGridTextColumn Header="Identity" Binding="{Binding Identity}" Width="1.2*" MinWidth="112" ElementStyle="{StaticResource ClientCell}"/>
+        <DataGridTextColumn Header="Server" Binding="{Binding ServerName}" Width="*" MinWidth="106" ElementStyle="{StaticResource ClientCell}"/>
+        <DataGridTextColumn Header="Remote endpoint" Binding="{Binding RemoteEndPoint}" Width="1.4*" MinWidth="158" ElementStyle="{StaticResource ClientAddressCell}"/>
+        <DataGridTextColumn Header="Auth status" Binding="{Binding Authentication}" Width="124" MinWidth="124" ElementStyle="{StaticResource AuthCell}"/>
+        <DataGridTextColumn Header="Transport" Binding="{Binding Transport}" Width="90" ElementStyle="{StaticResource ClientCell}"/>
+        <DataGridTextColumn Header="Since" Binding="{Binding ConnectedAtText}" SortMemberPath="ConnectedAt" Width="89" ElementStyle="{StaticResource ClientCell}"/>
+        <DataGridTextColumn Header="Received" Binding="{Binding BytesReceivedText}" SortMemberPath="BytesReceived" Width="84" ElementStyle="{StaticResource ClientCell}"/>
+        <DataGridTextColumn Header="Sent" Binding="{Binding BytesSentText}" SortMemberPath="BytesSent" Width="74" ElementStyle="{StaticResource ClientCell}"/>
+        <DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="64" ElementStyle="{StaticResource ClientAddressCell}"/>
+        <DataGridTextColumn Header="ID" Binding="{Binding ShortId}" Width="85" ElementStyle="{StaticResource ClientAddressCell}"/>
+       </DataGrid.Columns>
+      </DataGrid>
+      <TextBlock Grid.Row="2" x:Name="EmptyClients" Text="No clients connected" Style="{StaticResource Caption}"
+                 HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
      </Grid>
     </Border>
     <Border x:Name="LogsPage" Style="{StaticResource Panel}" Visibility="Collapsed">
-                <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                        <ComboBox x:Name="ServerFilter" Width="190" Margin="0,0,8,0" SelectionChanged="FilterChanged"
-                                  DisplayMemberPath="Name" SelectedValuePath="Id" AutomationProperties.Name="Filter logs by server"
-                                  ToolTip="Show all logs or just one TCP server"/>
-                        <ComboBox x:Name="LevelFilter" Width="140" SelectionChanged="FilterChanged" />
-                        <CheckBox x:Name="SecurityOnly" DockPanel.Dock="Right" Content="Security" Margin="6,0" VerticalAlignment="Center"
-                                  Checked="FilterChanged" Unchecked="FilterChanged" ToolTip="Show security events only"/>
-                        <CheckBox x:Name="DebugToggle" DockPanel.Dock="Right" Content="Debug" Margin="6,0" VerticalAlignment="Center"
-                                  Checked="DebugChanged" Unchecked="DebugChanged" ToolTip="Include Debug and Trace events for this session"/>
-                        <TextBlock Text="Search" VerticalAlignment="Center" Margin="14,0,4,0"/>
-                        <TextBox x:Name="SearchBox" Margin="6,0" TextChanged="FilterChanged" ToolTip="Search log messages" AutomationProperties.Name="Search logs"/>
-                    </DockPanel>
-                    <WrapPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                        <Button Content="Copy" Padding="8,5" Click="CopyLog" ToolTip="Copy selection or all visible entries"/>
-                        <Button Content="Folder" Padding="8,5" Click="OpenFolder"/>
-                        <Button Content="Export" Padding="8,5" Click="ExportLog" ToolTip="Export visible events including IP addresses and paths"/>
-                        <Button Content="Clear" Padding="8,5" Click="ClearLog_Click" ToolTip="Clear visible entries only. Saved log files are unchanged."/>
-                        <TextBlock x:Name="LogCount" Style="{StaticResource Caption}" Margin="8,0,0,0"/>
-                    </WrapPanel>
-                    <TextBlock x:Name="FileStatus" DockPanel.Dock="Bottom" Foreground="#FF8F9E" TextWrapping="Wrap"/>
-                    <ListBox x:Name="LogList" FontFamily="Consolas" FontSize="13" SelectionMode="Extended"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="#101928">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,2"/>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                        <ListBox.ItemContainerStyle>
-                            <Style TargetType="ListBoxItem">
-                                <Setter Property="Foreground" Value="#CAE7DA"/>
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ListBoxItem">
-                                            <Border x:Name="LogRow" BorderThickness="1" BorderBrush="Transparent" Background="Transparent" Padding="5,2">
-                                                <ContentPresenter/>
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="LogRow" Property="Background" Value="{StaticResource RowHover}"/></Trigger>
-                                                <Trigger Property="IsSelected" Value="True"><Setter TargetName="LogRow" Property="Background" Value="{StaticResource RowSelected}"/></Trigger>
-                                                <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="LogRow" Property="BorderBrush" Value="{StaticResource RowFocus}"/></Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Level}" Value="Trace"><Setter Property="Foreground" Value="#A7BAD2"/></DataTrigger>
-                                    <DataTrigger Binding="{Binding Level}" Value="Debug"><Setter Property="Foreground" Value="#7FB7FF"/></DataTrigger>
-                                    <DataTrigger Binding="{Binding Level}" Value="Warning"><Setter Property="Foreground" Value="#FFD07F"/></DataTrigger>
-                                    <DataTrigger Binding="{Binding Level}" Value="Error"><Setter Property="Foreground" Value="#FF8F9E"/></DataTrigger>
-                                    <DataTrigger Binding="{Binding Level}" Value="Critical"><Setter Property="Foreground" Value="#F895FF"/></DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </ListBox.ItemContainerStyle>
-                    </ListBox>
-                </DockPanel>
+     <DockPanel>
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button Content="Copy" Click="CopyLog" ToolTip="Copy selection or all visible entries"/>
+        <Button Content="Open folder" Click="OpenFolder"/>
+        <Button Content="Export visible" Click="ExportLog" Margin="0"
+                Background="{StaticResource UiGreen}" Foreground="{StaticResource UiCanvas}" FontWeight="SemiBold"
+                ToolTip="Export visible events including IP addresses and paths"/>
+       </StackPanel>
+       <TextBlock x:Name="LogCount" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,12,0"/>
+      </DockPanel>
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+       <ComboBox x:Name="ServerFilter" DockPanel.Dock="Left" Width="182" Margin="0,0,8,0" SelectionChanged="FilterChanged"
+                 DisplayMemberPath="Name" SelectedValuePath="Id" AutomationProperties.Name="Filter logs by server"/>
+       <ComboBox x:Name="LevelFilter" DockPanel.Dock="Left" Width="115" SelectionChanged="FilterChanged"
+                 AutomationProperties.Name="Filter logs by severity"/>
+       <CheckBox x:Name="DebugToggle" DockPanel.Dock="Right" Content="Debug" Margin="12,0,0,0" VerticalAlignment="Center"
+                 Checked="DebugChanged" Unchecked="DebugChanged" ToolTip="Include Debug and Trace events for this session"/>
+       <CheckBox x:Name="SecurityOnly" DockPanel.Dock="Right" Content="Security" Margin="12,0,0,0" VerticalAlignment="Center"
+                 Checked="FilterChanged" Unchecked="FilterChanged" ToolTip="Show security events only"/>
+       <TextBlock DockPanel.Dock="Left" Text="Search" Style="{StaticResource Caption}" Margin="12,0,8,0"/>
+       <TextBox x:Name="SearchBox" Background="{StaticResource UiCanvas}" BorderBrush="{StaticResource UiInputBorder}" CaretBrush="{StaticResource UiGreen}"
+                TextChanged="FilterChanged" ToolTip="Search log messages" AutomationProperties.Name="Search logs"/>
+      </DockPanel>
+      <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+       <Button Content="Clear visible" DockPanel.Dock="Right" Foreground="{StaticResource StatusError}"
+               Click="ClearLog_Click" Margin="8,0,0,0" ToolTip="Clear visible entries only. Saved log files are unchanged."/>
+       <TextBlock x:Name="FileStatus" Foreground="{StaticResource StatusError}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+      </DockPanel>
+      <Grid>
+       <ListBox x:Name="LogList" FontSize="13" SelectionMode="Extended" BorderBrush="{StaticResource UiDivider}"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="{StaticResource UiCanvas}"
+                AutomationProperties.Name="Log entries">
+        <ListBox.ItemTemplate>
+         <DataTemplate>
+          <Grid>
+           <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="104"/><ColumnDefinition Width="92"/><ColumnDefinition Width="*"/>
+           </Grid.ColumnDefinitions>
+           <TextBlock Text="{Binding Time, StringFormat={}{0:HH:mm:ss.fff}}" ToolTip="{Binding Time}" Foreground="{StaticResource UiMuted}"
+                      FontFamily="Consolas" Margin="0,1,8,0"/>
+           <TextBlock Grid.Column="1" Text="{Binding Level}" FontWeight="SemiBold" Margin="0,0,8,0"/>
+           <StackPanel Grid.Column="2">
+            <TextBlock Text="{Binding Category}" Foreground="{StaticResource UiMuted}" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding Summary}" Foreground="{StaticResource UiText}" FontFamily="Consolas" TextWrapping="Wrap" Margin="0,2,0,0"/>
+            <Expander Header="Details" Foreground="{StaticResource UiMuted}" Margin="0,3,0,0">
+             <Expander.Style>
+              <Style TargetType="Expander">
+               <Style.Triggers>
+                <DataTrigger Binding="{Binding Details}" Value="{x:Null}">
+                 <Setter Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+               </Style.Triggers>
+              </Style>
+             </Expander.Style>
+             <TextBlock Text="{Binding Details}" Foreground="{StaticResource UiText}" FontFamily="Consolas"
+                        TextWrapping="Wrap" Margin="0,4,0,0"/>
+            </Expander>
+           </StackPanel>
+          </Grid>
+         </DataTemplate>
+        </ListBox.ItemTemplate>
+        <ListBox.ItemContainerStyle>
+         <Style TargetType="ListBoxItem">
+          <Setter Property="Foreground" Value="{StaticResource UiMuted}"/>
+          <Setter Property="AutomationProperties.Name" Value="{Binding Summary}"/>
+          <Setter Property="Template">
+           <Setter.Value>
+            <ControlTemplate TargetType="ListBoxItem">
+             <Border x:Name="LogRow" BorderThickness="1" BorderBrush="Transparent" Background="Transparent" Padding="10,7">
+              <ContentPresenter/>
+             </Border>
+             <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="LogRow" Property="Background" Value="{StaticResource UiRaised}"/></Trigger>
+              <Trigger Property="IsSelected" Value="True"><Setter TargetName="LogRow" Property="Background" Value="{StaticResource UiSelected}"/></Trigger>
+              <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="LogRow" Property="BorderBrush" Value="{StaticResource UiGreen}"/></Trigger>
+             </ControlTemplate.Triggers>
+            </ControlTemplate>
+           </Setter.Value>
+          </Setter>
+          <Style.Triggers>
+           <DataTrigger Binding="{Binding Level}" Value="Warning"><Setter Property="Foreground" Value="{StaticResource StatusCaution}"/></DataTrigger>
+           <DataTrigger Binding="{Binding Level}" Value="Error"><Setter Property="Foreground" Value="{StaticResource StatusError}"/></DataTrigger>
+           <DataTrigger Binding="{Binding Level}" Value="Critical"><Setter Property="Foreground" Value="{StaticResource StatusError}"/></DataTrigger>
+          </Style.Triggers>
+         </Style>
+        </ListBox.ItemContainerStyle>
+       </ListBox>
+       <TextBlock x:Name="EmptyLogs" Text="No log entries match these filters." IsHitTestVisible="False"
+                  HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource Caption}" Visibility="Collapsed"/>
+      </Grid>
+     </DockPanel>
     </Border>
    </Grid>
   </DockPanel>

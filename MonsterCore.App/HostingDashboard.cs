@@ -69,7 +69,7 @@ public partial class MainWindow
             var server = _serverManager;
             HostScope.Text = $"{s.HostingLabel}   /   {view.Scope}";
             HostAccess.Text = view.Access;
-            HostAccess.Foreground = (Brush)FindResource(!server.IsRunning ? "StatusNeutral" :
+            HostAccess.Foreground = (Brush)FindResource(!server.IsRunning ? "UiMuted" :
                 view.LocalEndpoint != null ? "StatusGood" : "StatusCaution");
             HostEndpoint.Text = $"{s.Address}:{s.Port}";
             CopyLocal.IsEnabled = SettingsButton.IsEnabled && view.LocalEndpoint != null;

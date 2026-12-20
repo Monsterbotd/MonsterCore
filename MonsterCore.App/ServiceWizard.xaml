@@ -3,30 +3,30 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:MonsterCore.App"
  Icon="MonsterCore.ico" Title="Add Service" WindowStartupLocation="CenterOwner"
- Background="#101929" Foreground="#E8F1FF" FontSize="14"
+ Style="{StaticResource GraphiteWindow}"
  Width="640" Height="570" MinWidth="560" MinHeight="440">
  <Window.Resources>
   <Style x:Key="LabelText" TargetType="TextBlock">
-   <Setter Property="Foreground" Value="#ADC0D7"/>
+   <Setter Property="Foreground" Value="{StaticResource UiMuted}"/>
    <Setter Property="Margin" Value="0,0,0,6"/>
   </Style>
  </Window.Resources>
  <DockPanel Margin="26,22">
   <StackPanel DockPanel.Dock="Top">
-   <TextBlock x:Name="Progress" FontSize="13" FontWeight="SemiBold" Foreground="#53E4C2"/>
+   <TextBlock x:Name="Progress" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource UiGreen}"/>
    <TextBlock x:Name="Heading" Margin="0,4,0,12" FontSize="25" FontWeight="SemiBold"/>
    <UniformGrid Columns="3" Height="4" Margin="0,0,0,20">
-    <Border CornerRadius="2" Background="#53E4C2"/>
+    <Border CornerRadius="2" Background="{StaticResource UiGreen}"/>
     <Border x:Name="NetworkBar" CornerRadius="2" Margin="5,0"/>
     <Border x:Name="ReviewBar" CornerRadius="2"/>
    </UniformGrid>
   </StackPanel>
   <StackPanel DockPanel.Dock="Bottom">
-   <TextBlock x:Name="ErrorText" Foreground="#FFAFA9" TextWrapping="Wrap" Margin="0,10" AutomationProperties.LiveSetting="Assertive"/>
+   <TextBlock x:Name="ErrorText" Foreground="{StaticResource UiError}" TextWrapping="Wrap" Margin="0,10" AutomationProperties.LiveSetting="Assertive"/>
    <DockPanel LastChildFill="False">
     <Button Content="Cancel" IsCancel="True"/>
     <Button x:Name="Next" DockPanel.Dock="Right" IsDefault="True" Click="NextClick" Margin="0"
-            MinWidth="110" Background="#53E4C2" Foreground="#0D2530" FontWeight="SemiBold"/>
+            MinWidth="110" Style="{StaticResource GraphitePrimaryButton}"/>
     <Button x:Name="Back" Content="Back" DockPanel.Dock="Right" Click="BackClick"/>
    </DockPanel>
   </StackPanel>
@@ -43,21 +43,21 @@
     </StackPanel>
     <local:TcpNetworkEditor x:Name="Network" Visibility="Collapsed"/>
     <StackPanel x:Name="Review" Visibility="Collapsed">
-     <Border CornerRadius="10" Background="#19263B" Padding="18,14">
+     <Border CornerRadius="8" Background="{StaticResource UiPanel}" BorderBrush="{StaticResource UiDivider}" BorderThickness="1" Padding="18,14">
       <StackPanel>
-       <TextBlock x:Name="ReviewType" Foreground="#53E4C2" FontWeight="SemiBold"/>
+       <TextBlock x:Name="ReviewType" Foreground="{StaticResource UiGreen}" FontWeight="SemiBold"/>
        <TextBlock x:Name="ReviewName" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,3"/>
-       <TextBlock x:Name="ReviewDescription" TextWrapping="Wrap" Foreground="#ADC0D7"/>
-       <Border Height="1" Background="#354861" Margin="0,12"/>
+       <TextBlock x:Name="ReviewDescription" TextWrapping="Wrap" Foreground="{StaticResource UiMuted}"/>
+       <Border Height="1" Background="{StaticResource UiDivider}" Margin="0,12"/>
        <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition Width="145"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-        <TextBlock Text="Listen on&#10;Max clients&#10;Idle timeout&#10;Automatic startup" LineHeight="26" Foreground="#ADC0D7"/>
+        <TextBlock Text="Listen on&#10;Max clients&#10;Idle timeout&#10;Automatic startup" LineHeight="26" Foreground="{StaticResource UiMuted}"/>
         <TextBlock Grid.Column="1" x:Name="Summary" LineHeight="26" TextWrapping="Wrap"/>
        </Grid>
       </StackPanel>
      </Border>
-     <TextBlock x:Name="Notice" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="#F6C77A"/>
-     <TextBlock Text="Create saves the service without starting it. Choose Start in Services to run it now." TextWrapping="Wrap" Foreground="#ADC0D7" Margin="0,8,0,0"/>
+     <TextBlock x:Name="Notice" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="{StaticResource UiCaution}"/>
+     <TextBlock Text="Create saves the service without starting it. Choose Start in Services to run it now." TextWrapping="Wrap" Foreground="{StaticResource UiMuted}" Margin="0,8,0,0"/>
     </StackPanel>
    </Grid>
   </ScrollViewer>

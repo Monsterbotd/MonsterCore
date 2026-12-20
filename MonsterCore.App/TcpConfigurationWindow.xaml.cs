@@ -32,7 +32,7 @@ public partial class TcpConfigurationWindow : Window
         var saved = _profile.Store.Current;
         var recovery = _profile.Recovery;
         State.Text = recovery.Waiting ? $"Retry in {recovery.SecondsRemaining}s" : live == null ? "Stopped" : "Running";
-        State.Foreground = recovery.Waiting ? Brushes.Khaki : live == null ? Brushes.LightSlateGray : Brushes.MediumAquamarine;
+        State.Foreground = (Brush)FindResource(recovery.Waiting ? "UiCaution" : live == null ? "UiMuted" : "UiGood");
         Hint.Text = recovery.Waiting ? $"Waiting for retry {recovery.AttemptsUsed + 1} of {saved.Recovery!.Attempts}."
             : recovery.Exhausted ? "Recovery limit reached. Start this service manually to try again."
             : _profile.PendingNetwork ? "Saved network changes are waiting for a restart. Connected clients stay online until then."
@@ -72,7 +72,7 @@ public partial class TcpConfigurationWindow : Window
 
     private void ShowMessage(string text, bool error = false)
     {
-        Message.Foreground = error ? Brushes.LightSalmon : Brushes.LightSteelBlue;
+        Message.Foreground = (Brush)FindResource(error ? "UiError" : "UiMuted");
         Message.Text = text;
     }
 

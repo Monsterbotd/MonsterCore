@@ -9,6 +9,9 @@ namespace MonsterCore.Core.Hosting;
 public sealed record LogEntry(DateTimeOffset Time, LogLevel Level, string Category, string Message, string? ServerId, bool LiveOnly = false)
 {
     public string Text => $"{Time:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level}] [{Category}] {Message}";
+    private int FirstLineEnd => Message.AsSpan().IndexOfAny('\r', '\n');
+    public string Summary => FirstLineEnd is int end and >= 0 ? Message[..end] : Message;
+    public string? Details => FirstLineEnd is int end and >= 0 ? Message[end..].TrimStart('\r', '\n') : null;
 }
 
 public sealed class DiagnosticLog : ILoggerProvider

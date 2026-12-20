@@ -8,6 +8,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="../Assets/MonsterCore.ico" Link="MonsterCore.ico" />
+    <Resource Include="../Assets/MonsterCore.png" Link="Mascot/MonsterCore.png" />
+    <Resource Include="../Assets/MonsterCore_icon_blink.gif;../Assets/MonsterCore_icon_look.gif;../Assets/MonsterCore_icon_lights.gif;../Assets/MonsterCore_Icon_all.gif;../Assets/MonsterCore_icon_2_dead.png"
+              Link="Mascot/%(Filename)%(Extension)" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
     <ProjectReference Include="..\MonsterCore.Core\MonsterCore.Core.csproj" />

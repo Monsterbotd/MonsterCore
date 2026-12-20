@@ -10,12 +10,13 @@ public sealed class HistoryChart : FrameworkElement
 {
     private readonly record struct Sample(double Time, double Value, double Secondary);
     private readonly Queue<Sample> _history = new();
-    public Brush Line { get; set; } = Brushes.Cyan;
+    public Brush Line { get; set; } = Brushes.YellowGreen;
     public Brush? SecondLine { get; set; }
     public string Unit { get; set; } = "";
     public int Seconds { get; set; } = 60;
-    private static readonly Pen GridLine = new(new SolidColorBrush(Color.FromRgb(51, 64, 84)), 1);
-    private static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(158, 175, 199));
+    private static readonly Pen GridLine = new(new SolidColorBrush(Color.FromRgb(69, 65, 58)), 1);
+    private static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(189, 183, 171));
+    private static readonly Brush TooltipSurface = new SolidColorBrush(Color.FromRgb(24, 23, 21));
     private static readonly Typeface Font = new("Segoe UI");
 
     public void Clear()
@@ -88,10 +89,10 @@ public sealed class HistoryChart : FrameworkElement
                     ctx.LineTo(new(X(points[i]), Y(read(points[i]))), i > 0, true);
                 ctx.LineTo(new(right, bottom), false, false);
             }
-            dc.PushOpacity(0.13);
+            dc.PushOpacity(0.18);
             dc.DrawGeometry(brush, null, path);
             dc.Pop();
-            dc.DrawGeometry(null, new Pen(brush, 2) { LineJoin = PenLineJoin.Round }, path);
+            dc.DrawGeometry(null, new Pen(brush, 2.5) { LineJoin = PenLineJoin.Round }, path);
             dc.DrawEllipse(brush, null, new(right, Y(read(points[^1]))), 3, 3);
         }
         Plot(Line, p => p.Value);
@@ -105,7 +106,7 @@ public sealed class HistoryChart : FrameworkElement
         dc.DrawLine(new Pen(Muted, 1), new(marker, 8), new(marker, bottom));
         var tip = Label(text, Brushes.White);
         double start = Math.Max(0, Math.Min(marker + 8, right - tip.Width - 16));
-        dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(9, 16, 29)), GridLine,
+        dc.DrawRoundedRectangle(TooltipSurface, GridLine,
             new(start, 2, tip.Width + 16, 25), 5, 5);
         dc.DrawText(tip, new(start + 8, 6));
     }

@@ -64,7 +64,7 @@ public partial class MainWindow
         if (expired > 0) notices.Add($"Expired client certificates: {expired}.");
         if (expiring > 0) notices.Add($"Client certificates expiring within 7 days: {expiring}.");
         SecurityNotice.Text = notices.Count == 0 ? "Last connection and expiry are recorded after a successful sign-in." : string.Join("  ", notices);
-        SecurityNotice.Foreground = (Brush)FindResource(notices.Count == 0 ? "StatusNeutral" : "StatusSoon");
+        SecurityNotice.Foreground = (Brush)FindResource(notices.Count == 0 ? "UiMuted" : "StatusSoon");
         NoIdentities.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_identities.SequenceEqual(rows)) return;
 
@@ -97,9 +97,12 @@ public partial class MainWindow
         var row = IdentityGrid.SelectedItem as IdentityRow;
         IdentityActions.IsEnabled = row != null;
         IdentityName.Text = row?.Client.Name ?? "";
-        IdentityPin.Text = row == null ? "Select a certificate to manage access." : $"SHA-256   {row.Client.Fingerprint}";
+        IdentityTarget.Text = row == null ? "Select a certificate to manage access." : $"{row.Client.Label}  ·  {row.Service}";
+        IdentityTarget.ToolTip = row == null ? null : IdentityTarget.Text;
+        IdentityPin.Text = row == null ? "" : $"SHA-256   {row.Client.Fingerprint}";
+        IdentityPin.Visibility = row == null ? Visibility.Collapsed : Visibility.Visible;
         ChangeAccess.Content = row?.Client.Revoked == true ? "Restore access" : "Revoke access";
-        ChangeAccess.Foreground = row?.Client.Revoked == true ? Brushes.MediumAquamarine : Brushes.LightSalmon;
+        ChangeAccess.Foreground = (Brush)FindResource(row?.Client.Revoked == true ? "UiGreen" : "StatusError");
     }
 
     private void OpenIdentity(object sender, RoutedEventArgs e)
@@ -140,7 +143,7 @@ public partial class MainWindow
     private void SetCount(TextBlock target, long count, string color)
     {
         target.Text = count.ToString();
-        target.Foreground = (Brush)FindResource(count == 0 ? "StatusNeutral" : color);
+        target.Foreground = (Brush)FindResource(count == 0 ? "UiMuted" : color);
     }
 
     private void OpenSecurityLogs(object sender, RoutedEventArgs e) => ShowSecurityLogs(SecurityService.SelectedValue);
