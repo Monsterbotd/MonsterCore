@@ -1,5 +1,5 @@
 <p align="center">
-  <img width="300" height="300" alt="MonsterCore logo" src="https://github.com/user-attachments/assets/80162104-2f94-45df-ac52-2975c2ce840a" />
+  <img width="300" height="300" alt="MonsterCore_Icon_all" src="https://github.com/user-attachments/assets/3bd43361-b49e-47ed-9368-2bf9ee4d895b" />
 </p>
 
 <h1 align="center">MonsterCore</h1>
