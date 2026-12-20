@@ -58,6 +58,10 @@ public sealed record ServerSettings
     public bool HasSameNetwork(ServerSettings other) => Hosting == other.Hosting && Address == other.Address && Port == other.Port
         && MaxClients == other.MaxClients && EffectiveIdle == other.EffectiveIdle && EffectiveLimits == other.EffectiveLimits && Security == other.Security && Access == other.Access;
 
+    internal IEnumerable<string> AuthorizedClients() =>
+        (Security?.Clients() ?? []).Except((Identities ?? []).Where(i => i.Revoked).Select(i => i.Fingerprint),
+            StringComparer.OrdinalIgnoreCase);
+
     public void Validate()
     {
         if (SaveMessageContents && !LogMessageContents)

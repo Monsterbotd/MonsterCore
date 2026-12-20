@@ -8,7 +8,9 @@ public partial class MainWindow
 {
     private TcpProfile? _hostProfile;
     private ServerSettings? _hostSettings;
+    private ServerSettings? _checkedSetupSettings;
     private long _hostGeneration, _nextBindingCheck, _lookupExpires, _copyExpires;
+    private IReadOnlyList<BindingChoice> _hostBindings = [];
     private BindingChoice? _hostBinding;
     private string? _outgoing;
     private bool _updatingHosting;
@@ -24,6 +26,8 @@ public partial class MainWindow
         HostLookup.IsEnabled = true;
         HostExternalPort.Clear();
         HostCopyStatus.Text = "";
+        _checkedSetupSettings = null;
+        HostSetupResult.Visibility = Visibility.Collapsed;
     }
 
     private HostingSnapshot CurrentHosting()
@@ -40,7 +44,8 @@ public partial class MainWindow
         long now = Environment.TickCount64;
         if (now >= _nextBindingCheck)
         {
-            _hostBinding = ServerManager.GetBindings().FirstOrDefault(b => b.Address == current.Address);
+            _hostBindings = ServerManager.GetBindings();
+            _hostBinding = _hostBindings.FirstOrDefault(b => b.Address == current.Address);
             _nextBindingCheck = now + 5000;
         }
         if (_outgoing != null && now >= _lookupExpires)
@@ -86,9 +91,26 @@ public partial class MainWindow
             if (s.Security != null) HostLimits.Text += $"   /   TLS timeout {s.EffectiveLimits?.HandshakeSeconds ?? 10} s";
             HostWarnings.Text = view.Notice;
             HostWarnings.Visibility = view.Notice.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            if (_checkedSetupSettings != _store.Current) HostSetupResult.Visibility = Visibility.Collapsed;
             if (Environment.TickCount64 >= _copyExpires) HostCopyStatus.Text = "";
         }
         finally { _updatingHosting = false; }
+    }
+
+    private void CheckHostSetup(object sender, RoutedEventArgs e)
+    {
+        _nextBindingCheck = 0;
+        RefreshHosting();
+        var saved = _store.Current;
+        var result = HostingReadiness.Check(saved, _hostBindings, _selected.PendingNetwork);
+        bool passed = result.Issues.Count == 0;
+        _checkedSetupSettings = saved;
+        HostSetupResult.Foreground = (Brush)FindResource(passed ? "StatusGood" : "StatusCaution");
+        var summary = passed ? "Saved setup checks passed" : "Saved setup needs attention";
+        var details = passed ? "" : "\n" + string.Join("\n", result.Issues);
+        HostSetupResult.Text = $"{summary} · {saved.HostingLabel} · {saved.Address}:{saved.Port}{details}\n" +
+            "Verify reachability with a client on the intended network.";
+        HostSetupResult.Visibility = Visibility.Visible;
     }
 
     private async void CheckHostAddress(object sender, RoutedEventArgs e)
@@ -137,4 +159,17 @@ public partial class MainWindow
     {
         ShowSecurityLogs(_serverManager.Id);
     }
+
+    private void ExportHostDiagnostics(object sender, RoutedEventArgs e) => RunLogAction(() =>
+    {
+        var profile = _selected;
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = $"Export diagnostics for {profile.Store.Current.Name}",
+            Filter = "Text report|*.txt",
+            FileName = $"MonsterCore-diagnostics-{DateTime.Now:yyyyMMdd-HHmmss}.txt"
+        };
+        if (dialog.ShowDialog(this) == true)
+            _log.ExportService(dialog.FileName, profile, ServerManager.GetBindings());
+    });
 }

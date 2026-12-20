@@ -94,6 +94,63 @@ try
     Check(true, "Hosting rejects local and malformed lookup results");
     var protectedLan = lan with { Limits = new ConnectionLimits(12, 4, 512, 32, 15, 6) };
     Check(!protectedLan.HasSameNetwork(lan), "Changing protection needs a restart");
+    var lanBinding = new BindingChoice(lan.Address, "Simulated Ethernet", 24);
+    Check(HostingReadiness.Check(lan, [lanBinding], false).Issues.Count == 0,
+        "Hosting setup accepts a simulated LAN adapter");
+    Check(HostingReadiness.Check(lan, [], false).Issues.Single().Contains(lan.Address),
+        "Hosting setup reports a missing LAN adapter");
+    Check(HostingReadiness.Check(lan, [lanBinding with { Prefix = 0 }], false)
+            .Issues.Single().Contains("valid network prefix"),
+        "Hosting setup rejects an invalid LAN subnet prefix");
+    Check(HostingReadiness.Check(lan, [lanBinding, lanBinding], false)
+            .Issues.Single().Contains("unique LAN adapter"),
+        "Hosting setup rejects an ambiguous LAN adapter");
+    Check(HostingReadiness.Check(internet, [lanBinding], false).Issues.Count == 0,
+        "Hosting setup accepts a simulated Public profile with an authorized client");
+    var revokedPublic = internet with { Identities = [new ClientIdentity(new string('b', 64), Revoked: true)] };
+    Check(HostingReadiness.Check(revokedPublic, [lanBinding], false).Issues.Single().Contains("No client certificates"),
+        "Hosting setup reports when all saved Public client certificates are revoked");
+    Check(HostingReadiness.Check(internet with { Security = tls with { LocalTest = true } }, [lanBinding], false)
+            .Issues.Single().Contains("Windows trust"),
+        "Hosting setup rejects local test TLS for a simulated Public profile");
+    var pendingSetup = HostingReadiness.Check(internet, [], true);
+    Check(pendingSetup.Issues.Count == 2 && pendingSetup.Issues.Any(issue => issue.Contains(internet.Address))
+            && pendingSetup.Issues.Any(issue => issue.Contains("Restart")),
+        "Hosting setup checks the saved Public adapter and surfaces a pending restart");
+    using (var diagnostics = new DiagnosticLog(new SettingsStore(path, profile with { LogMessageContents = true })))
+    {
+        string report = Path.Combine(temp.FullName, "service-diagnostics.txt");
+        var lanStore = new SettingsStore(file, lan);
+        var lanServer = new ServerManager(server, "simulated-lan");
+        var lanLog = diagnostics.CreateServiceLogger(lanStore, lanServer.Id);
+        var simulatedLan = new TcpProfile(lanStore, lanServer, lanLog);
+        var publicStore = new SettingsStore(file, revokedPublic);
+        var publicServer = new ServerManager(server, "simulated-public");
+        var publicLog = diagnostics.CreateServiceLogger(publicStore, publicServer.Id);
+        var simulatedPublic = new TcpProfile(publicStore, publicServer, publicLog);
+        lanLog.LogWarning("LAN adapter unavailable");
+        diagnostics.ExportService(report, simulatedLan, []);
+        var content = File.ReadAllText(report);
+        Check(content.Contains("Mode: LAN") && content.Contains($"Saved address {lan.Address} is unavailable")
+                && content.Contains("No active listener settings.") && content.Contains("LAN adapter unavailable"),
+            "LAN diagnostic report includes saved settings, offline readiness and service warnings");
+
+        for (int i = 0; i < 25; i++) publicLog.LogWarning("Public warning {Number:00}", i);
+        publicLog.LogError("Public listener error");
+        diagnostics.CreateLogger("Application").LogError("Unrelated application error");
+        var messageLog = (IMessageLog)publicLog;
+        messageLog.Write(messageLog.Capture!, "client", "private live-only message");
+        diagnostics.ExportService(report, simulatedPublic, [lanBinding]);
+        content = File.ReadAllText(report);
+        Check(content.Contains("Mode: Public") && content.Contains("Mutual TLS (Windows trust)")
+                && content.Contains("No client certificates are authorized") && !content.Contains(tls.ServerSha256),
+            "Public diagnostic report shows trust and authorization findings without certificate fingerprints");
+        Check(content.Contains("Public listener error") && content.Contains("Public warning 01")
+                && content.IndexOf("Public listener error", StringComparison.Ordinal) < content.IndexOf("Public warning 24", StringComparison.Ordinal)
+                && !content.Contains("Public warning 00") && !content.Contains("LAN adapter unavailable")
+                && !content.Contains("Unrelated application error") && !content.Contains("private live-only message"),
+            "Service diagnostic report includes only the latest 25 service warnings and errors");
+    }
     foreach (var valid in new[] { protectedLan, lan, internet, profile with { Hosting = HostingMode.Local },
         profile with { Address = "0.0.0.0" } })
     {
@@ -319,6 +376,10 @@ using (var connected = new TcpClient())
     var bytes = new byte[welcomeBytes];
     await connected.GetStream().ReadExactlyAsync(bytes, deadline.Token);
     Check(Encoding.UTF8.GetString(bytes) == welcome, "Managed TCP greeting");
+    await WaitUntil(() => tcp.ConnectionCount == 1);
+    var readiness = HostingReadiness.Check(local, ServerManager.GetBindings(), false);
+    Check(readiness.Issues.Count == 0 && tcp.IsRunning && tcp.ActiveSettings == local && tcp.ConnectionCount == 1,
+        "Hosting setup passes against the real loopback binding and preserves the connected client");
     try { await services.RestartAsync(tcp.Id, new TestSettings("wrong")); throw new Exception("Wrong settings accepted"); }
     catch (ArgumentException) { Check(tcp.IsRunning && tcp.ConnectionCount == 1, "Wrong service type preserves the live TCP connection"); }
     try { await services.RestartAsync(tcp.Id, local with { Port = 0 }); throw new Exception("Invalid restart accepted"); }
@@ -460,6 +521,18 @@ try
         "Renaming a server preserves its client row identity");
     Check(second.PendingNetwork && second.Server.ActiveSettings?.MaxClients == 1, "Saved changes wait for restart");
     Check(profiles.Dashboard() is { PendingRestarts: 1, Capacity: 101 }, "Pending limits do not change live capacity");
+    using (var diagnostics = new DiagnosticLog(primary))
+    {
+        string report = Path.Combine(sandbox.FullName, "loopback-diagnostics.txt");
+        diagnostics.ExportService(report, second, ServerManager.GetBindings());
+        var content = File.ReadAllText(report);
+        var savedSection = content.IndexOf("Saved settings", StringComparison.Ordinal);
+        Check(savedSection > 0 && content[..savedSection].Contains($"Endpoint: 127.0.0.1:{secondPort}")
+                && content[..savedSection].Contains("Client limit: 1") && content[savedSection..].Contains("Client limit: 3")
+                && content.Contains("Connected clients: 1") && content.Contains("Restart the service")
+                && content.Contains("No recent warnings or errors.") && second.Server.ConnectionCount == 1,
+            "Loopback diagnostic report shows live and pending saved settings while the client remains connected");
+    }
     await profiles.RestartAsync(second).WaitAsync(deadline.Token);
     Check(await b.GetStream().ReadAsync(buffer, deadline.Token) == 0 && second.Server.ActiveSettings?.MaxClients == 3,
         "Only restarted listener disconnects its client");

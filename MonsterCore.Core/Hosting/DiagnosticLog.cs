@@ -117,13 +117,74 @@ public sealed class DiagnosticLog : ILoggerProvider
 
     public void Export(string path, string summary, IEnumerable<LogEntry> visible)
     {
-        File.WriteAllLines(path, new[] {
-            $"MonsterCore {typeof(DiagnosticLog).Assembly.GetName().Version} | {DateTimeOffset.Now:O}",
-            $"{RuntimeInformation.OSDescription} | {RuntimeInformation.FrameworkDescription}",
+        File.WriteAllLines(path, ReportHeader().Concat(new[] {
             $"{summary} Debug={DebugMode}",
             $"File logging: {(Status.Length == 0 ? "OK" : Status)}",
             "Recent events (may include IP addresses and local paths)"
-        }.Concat(visible.Where(e => !e.LiveOnly).Select(e => e.Text)));
+        }).Concat(ExportableEvents(visible)));
+    }
+
+    public void ExportService(string path, TcpProfile profile, IReadOnlyList<BindingChoice> bindings)
+    {
+        var server = profile.Server;
+        var saved = profile.Store.Current;
+        var active = server.IsRunning ? server.ActiveSettings : null;
+        var failure = server.ListenerFailure?.Message ?? profile.StartError;
+        var readiness = HostingReadiness.Check(saved, bindings, profile.PendingNetwork);
+        var recent = ExportableEvents(Snapshot(server.Id)
+            .Where(entry => entry.Level is LogLevel.Warning or LogLevel.Error or LogLevel.Critical)
+            .Reverse()).Take(25).ToArray();
+
+        var lines = new List<string>(ReportHeader())
+        {
+            $"Service diagnostics | {saved.Name}",
+            $"Listener: {(active != null ? "Running" : profile.Recovery.Waiting ? "Waiting for retry" : "Stopped")}",
+            $"Connected clients: {server.ConnectionCount}",
+            $"Pending network changes: {(profile.PendingNetwork ? "Yes" : "No")}"
+        };
+        if (failure != null) lines.Add($"Listener error: {failure}");
+        lines.AddRange(["", "Live settings"]);
+        if (active != null) lines.AddRange(DescribeNetworkSettings(active));
+        else lines.Add("No active listener settings.");
+        lines.AddRange(["", "Saved settings"]);
+        lines.AddRange(DescribeNetworkSettings(saved));
+        lines.Add($"Start automatically: {(saved.AutoStart ? "Yes" : "No")}");
+        lines.Add(saved.Recovery is { } recovery
+            ? $"Recovery: {recovery.Attempts} attempts, {recovery.DelaySeconds} s between attempts"
+            : "Recovery: Off");
+        lines.AddRange(["", "Saved setup checks"]);
+        if (readiness.Issues.Count == 0) lines.Add("Saved setup checks passed.");
+        else lines.AddRange(readiness.Issues);
+        lines.Add("Verify reachability with a client on the intended network.");
+        lines.AddRange(["", "Recent service warnings and errors (up to 25 from this session, newest first)"]);
+        if (recent.Length == 0) lines.Add("No recent warnings or errors.");
+        else lines.AddRange(recent);
+        File.WriteAllLines(path, lines);
+    }
+
+    private static string[] ReportHeader() =>
+    [
+        $"MonsterCore {typeof(DiagnosticLog).Assembly.GetName().Version} | {DateTimeOffset.Now:O}",
+        $"{RuntimeInformation.OSDescription} | {RuntimeInformation.FrameworkDescription}"
+    ];
+
+    private static IEnumerable<string> ExportableEvents(IEnumerable<LogEntry> entries) =>
+        entries.Where(entry => !entry.LiveOnly).Select(entry => entry.Text);
+
+    private static IEnumerable<string> DescribeNetworkSettings(ServerSettings settings)
+    {
+        yield return $"Mode: {settings.HostingLabel}";
+        yield return $"Endpoint: {settings.Address}:{settings.Port}";
+        yield return $"Client limit: {settings.MaxClients}";
+        yield return settings.EffectiveIdle == 0 ? "Idle timeout: Off" : $"Idle timeout: {settings.EffectiveIdle} s";
+        yield return settings.Security is { } tls
+            ? $"Transport: Mutual TLS ({(tls.LocalTest ? "local test" : "Windows trust")}), {tls.Clients().Length} configured client certificates, failure limit {tls.FailureLimit}, handshake timeout {settings.EffectiveLimits?.HandshakeSeconds ?? 10} s"
+            : "Transport: Plain TCP";
+        yield return $"IP allowlist: {(settings.Access is { Allow.Length: > 0 } allow ? allow.Allow : "Empty")}";
+        yield return $"IP blocklist: {(settings.Access is { Block.Length: > 0 } block ? block.Block : "Empty")}";
+        yield return settings.EffectiveLimits is { } limits
+            ? $"Connection protection: {limits.ClientsPerIp} clients per IP, {limits.AttemptsPerMinute} attempts/min per IP, {limits.ReceiveKiBPerSecond} KiB/s per IP, {limits.MessageKiB} KiB per message, block for {limits.BlockSeconds} s"
+            : "Connection protection: Off";
     }
 
     private async Task WriteFilesAsync()

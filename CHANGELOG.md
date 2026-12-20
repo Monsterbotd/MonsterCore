@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Check setup** on Hosting validates the selected service's saved settings against available adapters and flags pending restarts or missing client authorization.
+- **Export diagnostics** saves a per-service report with live and saved settings, setup findings, and recent warnings and errors.
+
 - Hosting shows the selected TCP listener, access warnings, active temporary blocks and security totals. Copy a running endpoint or check public IPv4 on demand and supply a separate external port.
 
 - Connection protection limits simultaneous clients, attempts and incoming bandwidth per source IP. Oversized messages and rate violations trigger temporary blocks. Public mode requires protection and defaults to a five-minute idle timeout.

@@ -40,6 +40,16 @@ the live address and TCP port while running. Stopped services show saved setting
 A pending change appears separately until restart. Copying requires an active
 listener on an available, specific address.
 
+Select **Check setup** to validate the selected service's saved settings against
+the adapters available on this PC. The results flag adapter and LAN subnet
+issues, pending network changes, and Public profiles with no authorized client
+certificates. Verify reachability separately with a client on the intended network.
+
+Select **Export diagnostics** to save a text report for the selected service.
+It includes live and saved network settings, saved setup findings, and up to 25
+recent warnings and errors from that service. The report can contain IP addresses
+and paths from the logs.
+
 **Blocked IPs** counts active temporary blocks from connection protection.
 **Rejected** counts rejected connections since app launch, including failed TLS
 handshakes. The TLS card shows those failures separately. Open **Security logs**

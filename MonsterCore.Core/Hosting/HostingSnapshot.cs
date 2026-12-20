@@ -54,10 +54,7 @@ public sealed record HostingSnapshot(ServerSettings Settings, string Scope, stri
             notes.Add("Plain TCP has no encryption or client authentication.");
         if (settings.Hosting == HostingMode.Public)
         {
-            var revoked = (saved.Identities ?? []).Where(i => i.Revoked).Select(i => i.Fingerprint)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var authorized = (saved.Security?.Clients() ?? []).Except(revoked, StringComparer.OrdinalIgnoreCase);
-            if (settings.Security == null || !settings.Security.Clients().Intersect(authorized, StringComparer.OrdinalIgnoreCase).Any())
+            if (settings.Security == null || !settings.Security.Clients().Intersect(saved.AuthorizedClients(), StringComparer.OrdinalIgnoreCase).Any())
             {
                 internet = null;
                 notes.Add("No client certificates currently have access.");
@@ -66,5 +63,35 @@ public sealed record HostingSnapshot(ServerSettings Settings, string Scope, stri
             notes.Add("Inbound internet access is unverified. Check firewall rules, port mapping and certificate names before sharing.");
         }
         return new(settings, active == null ? "Saved settings" : "Live settings", local, internet, access, string.Join(" ", notes));
+    }
+}
+
+public sealed record HostingReadiness(IReadOnlyList<string> Issues)
+{
+    public static HostingReadiness Check(ServerSettings saved, IReadOnlyList<BindingChoice> bindings, bool pendingRestart)
+    {
+        var issues = new List<string>();
+        try
+        {
+            saved.Validate();
+            if (!bindings.Any(binding => binding.Address == saved.Address))
+                issues.Add($"Saved address {saved.Address} is unavailable. Select an adapter in Configure > Network.");
+            else if (saved.Hosting == HostingMode.Lan)
+                ServerManager.LanRules(saved, bindings);
+
+            if (saved.Hosting == HostingMode.Public && !saved.AuthorizedClients().Any())
+                issues.Add("No client certificates are authorized in the saved profile. Review allowed certificates in Configure > Network or restore access in Security.");
+        }
+        catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException)
+        {
+            issues.Add($"Review Configure > Network. {ex.Message}");
+        }
+
+        if (saved.HostingLabel == "Legacy")
+            issues.Add("This legacy binding has no automatic LAN restriction. Review the hosting mode in Configure > Network.");
+        if (pendingRestart)
+            issues.Add("Restart the service to apply its saved network settings.");
+
+        return new(issues.AsReadOnly());
     }
 }

@@ -95,7 +95,12 @@ public sealed class ServerManager : IManagedService<ServerSettings>
     {
         settings.Validate();
         if (settings.Hosting != HostingMode.Lan) return settings.Access;
-        var matches = GetBindings().Where(x => x.Address == settings.Address).ToArray();
+        return LanRules(settings, GetBindings());
+    }
+
+    internal static AddressRules LanRules(ServerSettings settings, IEnumerable<BindingChoice> bindings)
+    {
+        var matches = bindings.Where(x => x.Address == settings.Address).ToArray();
         if (matches.Length != 1) throw new InvalidOperationException("Select an available, unique LAN adapter.");
         return (settings.Access ?? new AddressRules("", "")).ForLan(settings.Address, matches[0].Prefix);
     }
