@@ -126,6 +126,24 @@
       <Button Background="Transparent" Padding="0" Margin="0" HorizontalAlignment="Center" Click="PreviewMascot"
               AutomationProperties.Name="Play MonsterCore icon animation"
               ToolTip="Play the MonsterCore animation. Right-click or press Shift+F10 for more animations.">
+       <Button.Template>
+        <ControlTemplate TargetType="Button">
+         <Border Background="{TemplateBinding Background}">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+         </Border>
+        </ControlTemplate>
+       </Button.Template>
+       <Button.FocusVisualStyle>
+        <Style>
+         <Setter Property="Control.Template">
+          <Setter.Value>
+           <ControlTemplate>
+            <Border Width="24" Height="2" VerticalAlignment="Bottom" Background="{StaticResource UiGreen}"/>
+           </ControlTemplate>
+          </Setter.Value>
+         </Setter>
+        </Style>
+       </Button.FocusVisualStyle>
        <Button.ContextMenu>
         <ContextMenu>
          <MenuItem Header="Bar light fill" Tag="MonsterCore_icon_bar_light_filling.gif" Click="PreviewMascotClip"/>
@@ -135,7 +153,7 @@
          <MenuItem Header="Eye shrink" Tag="MonsterCore_icon_eye_shrink.gif" Click="PreviewMascotClip"/>
         </ContextMenu>
        </Button.ContextMenu>
-       <Image x:Name="MascotIcon" Source="Mascot/MonsterCore.png" Width="148" Height="148" RenderOptions.BitmapScalingMode="HighQuality"/>
+       <Image x:Name="MascotIcon" Width="148" Height="148" RenderOptions.BitmapScalingMode="HighQuality"/>
       </Button>
       <TextBlock Text="MonsterCore" FontWeight="SemiBold" FontSize="22" HorizontalAlignment="Center"/>
      </StackPanel>
