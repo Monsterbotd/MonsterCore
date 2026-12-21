@@ -30,14 +30,12 @@ public partial class MainWindow : Window
     private const int MascotIdleAnimationInterval = 30_000;
     private static readonly string[] MascotIdleClips =
     [
-        "MonsterCore_icon_bar_light_filling.gif",
-        "MonsterCore_icon_bar_light_scanning.gif",
         "MonsterCore_icon_bar_light_pingpong.gif",
         "MonsterCore_icon_eye_grow.gif",
         "MonsterCore_icon_eye_shrink.gif"
     ];
     private MascotAnimator? _mascot;
-    private int _lastMascotRunning = -1;
+    private HashSet<(string Id, DateTimeOffset? StartedAt)>? _mascotListeners;
     private long _nextMascotBlink = Environment.TickCount64 + MascotBlinkInterval;
     private long _nextMascotIdleAnimation = Environment.TickCount64 + MascotBlinkInterval / 2;
     private int _nextMascotIdleClip;
@@ -771,13 +769,24 @@ public partial class MainWindow : Window
     {
         if (_mascot == null || _closing) return;
         _mascot.SetFailed(snapshot.FailedStarts > 0);
-        bool listenersChanged = _lastMascotRunning >= 0 && _lastMascotRunning != snapshot.Running;
-        _lastMascotRunning = snapshot.Running;
+        var listeners = _profiles.All
+            .Select(profile => (profile.Server.Id, profile.Server.StartedAt))
+            .Where(listener => listener.StartedAt.HasValue)
+            .ToHashSet();
+        bool listenerStarted = _mascotListeners != null && !listeners.IsSubsetOf(_mascotListeners);
+        bool listenerStopped = listeners.Count < _mascotListeners?.Count;
+        _mascotListeners = listeners;
         long now = Environment.TickCount64;
         bool blinkDue = now >= _nextMascotBlink;
         if (blinkDue) _nextMascotBlink = now + MascotBlinkInterval - (now - _nextMascotBlink) % MascotBlinkInterval;
-        if (!IsActive || snapshot.FailedStarts > 0) return;
-        if (listenersChanged) PlayMascot("MonsterCore_icon_lights.gif");
+        if (!IsActive) return;
+        if (listenerStarted)
+        {
+            PlayMascot("MonsterCore_icon_bar_light_filling.gif", allowWhileFailed: true);
+            return;
+        }
+        if (snapshot.FailedStarts > 0) return;
+        if (listenerStopped) PlayMascot("MonsterCore_icon_lights.gif");
         else if (blinkDue && !_mascot.IsPlaying) PlayMascot(MascotBlinkClip);
         else if (now >= _nextMascotIdleAnimation && !_mascot.IsPlaying)
         {
@@ -787,10 +796,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void PlayMascot(string file)
+    private async void PlayMascot(string file, bool allowWhileFailed = false)
     {
         if (_mascot == null || _closing) return;
-        try { await _mascot.PlayAsync(file, file == MascotBlinkClip); }
+        try { await _mascot.PlayAsync(file, file == MascotBlinkClip, allowWhileFailed); }
         catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException or System.Runtime.InteropServices.ExternalException)
         {
             _mascot = null;

@@ -135,7 +135,7 @@
          <MenuItem Header="Eye shrink" Tag="MonsterCore_icon_eye_shrink.gif" Click="PreviewMascotClip"/>
         </ContextMenu>
        </Button.ContextMenu>
-       <Image x:Name="MascotIcon" Source="Mascot/MonsterCore.png" Width="134" Height="134" RenderOptions.BitmapScalingMode="HighQuality"/>
+       <Image x:Name="MascotIcon" Source="Mascot/MonsterCore.png" Width="148" Height="148" RenderOptions.BitmapScalingMode="HighQuality"/>
       </Button>
       <TextBlock Text="MonsterCore" FontWeight="SemiBold" FontSize="22" HorizontalAlignment="Center"/>
      </StackPanel>

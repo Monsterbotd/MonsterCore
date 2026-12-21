@@ -99,6 +99,7 @@ public partial class MainWindow
 
     private void CheckHostSetup(object sender, RoutedEventArgs e)
     {
+        PlayMascot("MonsterCore_icon_bar_light_scanning.gif", allowWhileFailed: true);
         _nextBindingCheck = 0;
         RefreshHosting();
         var saved = _store.Current;

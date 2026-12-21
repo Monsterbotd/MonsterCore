@@ -39,9 +39,9 @@ internal sealed class MascotAnimator(Image image)
             : _idle;
     }
 
-    public async Task PlayAsync(string file, bool blinking)
+    public async Task PlayAsync(string file, bool blinking, bool allowWhileFailed)
     {
-        if (_failed || !image.IsVisible || !SystemParameters.ClientAreaAnimation) return;
+        if ((_failed && !allowWhileFailed) || !image.IsVisible || !SystemParameters.ClientAreaAnimation) return;
         int playback = ++_playback;
         IsPlaying = true;
         _blinking = blinking;
