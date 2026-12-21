@@ -124,7 +124,17 @@
     <StackPanel>
      <StackPanel HorizontalAlignment="Center" Margin="0,0,0,16">
       <Button Background="Transparent" Padding="0" Margin="0" HorizontalAlignment="Center" Click="PreviewMascot"
-              AutomationProperties.Name="Play MonsterCore icon animation" ToolTip="Play the MonsterCore animation">
+              AutomationProperties.Name="Play MonsterCore icon animation"
+              ToolTip="Play the MonsterCore animation. Right-click or press Shift+F10 for more animations.">
+       <Button.ContextMenu>
+        <ContextMenu>
+         <MenuItem Header="Bar light fill" Tag="MonsterCore_icon_bar_light_filling.gif" Click="PreviewMascotClip"/>
+         <MenuItem Header="Bar light scan" Tag="MonsterCore_icon_bar_light_scanning.gif" Click="PreviewMascotClip"/>
+         <MenuItem Header="Bar light ping-pong" Tag="MonsterCore_icon_bar_light_pingpong.gif" Click="PreviewMascotClip"/>
+         <MenuItem Header="Eye grow" Tag="MonsterCore_icon_eye_grow.gif" Click="PreviewMascotClip"/>
+         <MenuItem Header="Eye shrink" Tag="MonsterCore_icon_eye_shrink.gif" Click="PreviewMascotClip"/>
+        </ContextMenu>
+       </Button.ContextMenu>
        <Image x:Name="MascotIcon" Source="Mascot/MonsterCore.png" Width="134" Height="134" RenderOptions.BitmapScalingMode="HighQuality"/>
       </Button>
       <TextBlock Text="MonsterCore" FontWeight="SemiBold" FontSize="22" HorizontalAlignment="Center"/>

@@ -751,6 +751,11 @@ public partial class MainWindow : Window
 
     private void PreviewMascot(object sender, RoutedEventArgs e) => PlayMascot("MonsterCore_Icon_all.gif");
 
+    private void PreviewMascotClip(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Tag: string file }) PlayMascot(file);
+    }
+
     private void RefreshMascot(DashboardSnapshot snapshot)
     {
         if (_mascot == null || _closing) return;
