@@ -27,9 +27,20 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _uiTimer;
     private const string MascotBlinkClip = "MonsterCore_icon_blink.gif";
     private const int MascotBlinkInterval = 10_000;
+    private const int MascotIdleAnimationInterval = 30_000;
+    private static readonly string[] MascotIdleClips =
+    [
+        "MonsterCore_icon_bar_light_filling.gif",
+        "MonsterCore_icon_bar_light_scanning.gif",
+        "MonsterCore_icon_bar_light_pingpong.gif",
+        "MonsterCore_icon_eye_grow.gif",
+        "MonsterCore_icon_eye_shrink.gif"
+    ];
     private MascotAnimator? _mascot;
     private int _lastMascotRunning = -1;
     private long _nextMascotBlink = Environment.TickCount64 + MascotBlinkInterval;
+    private long _nextMascotIdleAnimation = Environment.TickCount64 + MascotBlinkInterval / 2;
+    private int _nextMascotIdleClip;
 
     private readonly DiagnosticLog _log;
     private readonly ILogger<MainWindow> _logger;
@@ -768,6 +779,12 @@ public partial class MainWindow : Window
         if (!IsActive || snapshot.FailedStarts > 0) return;
         if (listenersChanged) PlayMascot("MonsterCore_icon_lights.gif");
         else if (blinkDue && !_mascot.IsPlaying) PlayMascot(MascotBlinkClip);
+        else if (now >= _nextMascotIdleAnimation && !_mascot.IsPlaying)
+        {
+            PlayMascot(MascotIdleClips[_nextMascotIdleClip]);
+            _nextMascotIdleClip = (_nextMascotIdleClip + 1) % MascotIdleClips.Length;
+            _nextMascotIdleAnimation = now + MascotIdleAnimationInterval;
+        }
     }
 
     private async void PlayMascot(string file)
